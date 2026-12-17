@@ -77,9 +77,9 @@ function dayLabel(date: string, localDate: string | null, locale: Locale, labels
 function Readout({
   icon: Icon, label, value, meta,
 }: { icon: typeof Sun; label: string; value: string; meta?: string }) {
-  return <div className="lb-live-detail-card lb-live-readout">
-    <dt><Icon aria-hidden="true" size={16} />{label}</dt>
-    <dd>{value}{meta && <small>{meta}</small>}</dd>
+  return <div className="lb-live-detail-card lb-live-readout" data-weather-foreground-collider="card">
+    <dt data-weather-foreground-protect=""><Icon aria-hidden="true" size={16} />{label}</dt>
+    <dd data-weather-foreground-protect="">{value}{meta && <small>{meta}</small>}</dd>
   </div>
 }
 
@@ -93,12 +93,12 @@ function Solar({
   const now = hourMinutes(observedAt)
   const p = isDay && rise !== null && set !== null && now !== null && set > rise && now >= rise && now <= set
     ? (now - rise) / (set - rise) : null
-  return <article className="lb-live-detail-card lb-live-solar">
-    <div className="lb-live-solar-times">
+  return <article className="lb-live-detail-card lb-live-solar" data-weather-foreground-collider="card">
+    <div className="lb-live-solar-times" data-weather-foreground-protect="">
       <div><span><Sunrise aria-hidden="true" size={15} />{labels.sunrise}</span><strong>{wallTime(sunrise)}</strong></div>
       <div><span><Sunset aria-hidden="true" size={15} />{labels.sunset}</span><strong>{wallTime(sunset)}</strong></div>
     </div>
-    <svg viewBox="0 0 228 54" preserveAspectRatio="none" aria-hidden="true">
+    <svg viewBox="0 0 228 54" preserveAspectRatio="none" aria-hidden="true" data-weather-foreground-protect="">
       <path d="M5 48H223" stroke="currentColor" strokeOpacity=".24" />
       <path d="M5 48Q114 -32 223 48" fill="none" stroke="currentColor" strokeDasharray="3 4" />
       {p !== null && <circle cx={5 + 218 * p} cy={48 - 160 * p * (1 - p)} r="4" fill="currentColor" />}
@@ -128,15 +128,15 @@ function Hourly({
     if (!track) return
     track.scrollBy({ left: sign * Math.max(65 * 3, track.clientWidth - 65), behavior: 'auto' })
   }
-  return <section className="lb-live-detail-card lb-live-hourly" aria-label={labels.hourly} data-qa="live-weather-hourly">
+  return <section className="lb-live-detail-card lb-live-hourly" aria-label={labels.hourly} data-qa="live-weather-hourly" data-weather-foreground-collider="card">
     <header className="lb-live-detail-heading">
-      <h2>{labels.hourly}</h2>
-      {data.length > 3 && <div className="lb-live-chart-controls">
+      <h2 data-weather-foreground-protect="">{labels.hourly}</h2>
+      {data.length > 3 && <div className="lb-live-chart-controls" data-weather-foreground-protect="">
         <button type="button" aria-label={locale === 'zh' ? '向前查看' : 'Earlier hours'} onClick={(event) => scroll(event.currentTarget, -1)}><ChevronRight className="lb-live-prev" size={17} aria-hidden="true" /></button>
         <button type="button" aria-label={locale === 'zh' ? '向后查看' : 'Later hours'} onClick={(event) => scroll(event.currentTarget, 1)}><ChevronRight size={17} aria-hidden="true" /></button>
       </div>}
     </header>
-    <div className="lb-live-hours-track" role="region" aria-label={labels.chart} tabIndex={0}>
+    <div className="lb-live-hours-track" data-weather-foreground-protect="" role="region" aria-label={labels.chart} tabIndex={0}>
       <div className="lb-live-hour-chart" style={{ minWidth: width }}>
         <svg className="lb-live-temp-line" viewBox={'0 0 ' + width + ' 72'} preserveAspectRatio="none" aria-hidden="true">
           <defs><linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1"><stop stopColor="currentColor" stopOpacity=".23" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
@@ -160,7 +160,7 @@ function Hourly({
         </ul>
       </div>
     </div>
-    {data.length > 3 && <small className="lb-live-scroll-hint">{labels.scroll}</small>}
+    {data.length > 3 && <small className="lb-live-scroll-hint" data-weather-foreground-protect="">{labels.scroll}</small>}
   </section>
 }
 
@@ -173,8 +173,8 @@ function Daily({
   const floor = Math.min(...items.map((item) => Math.min(item.temperatureMin, item.temperatureMax)))
   const ceiling = Math.max(...items.map((item) => Math.max(item.temperatureMin, item.temperatureMax)))
   const span = ceiling - floor
-  return <section className="lb-live-detail-card lb-live-daily" aria-label={labels.forecast} data-qa="live-weather-daily">
-    <header className="lb-live-detail-heading"><h2>{labels.forecast}</h2><span>{unit}</span></header>
+  return <section className="lb-live-detail-card lb-live-daily" aria-label={labels.forecast} data-qa="live-weather-daily" data-weather-foreground-collider="card">
+    <header className="lb-live-detail-heading"><h2 data-weather-foreground-protect="">{labels.forecast}</h2><span data-weather-foreground-protect="">{unit}</span></header>
     <ul>
       {items.map((item, i) => {
         const { Icon, label } = condition(item.conditionCode, item.conditionLabel, labels, true, item.scene)
@@ -185,16 +185,16 @@ function Daily({
         const start = span > 0 ? clamp((localLow - floor) / span * 100, 0, 100) : 50
         const end = span > 0 ? clamp((localHigh - floor) / span * 100, 0, 100) : 50
         return <li key={item.date + i}>
-          <time dateTime={item.date}>{dayLabel(item.date, observation.localDate, locale, labels)}</time>
-          <span className="lb-live-daily-condition"><Icon size={18} aria-hidden="true" /><span>{label}</span></span>
-          <span className="lb-live-low" aria-label={labels.low + ' ' + lo + unit}>{lo}°</span>
-          <span className="lb-live-temp-bar" aria-hidden="true"><i style={{ left: start + '%', width: (end - start) + '%' }} /></span>
-          <span className="lb-live-high" aria-label={labels.high + ' ' + hi + unit}>{hi}°</span>
+          <time data-weather-foreground-protect="" dateTime={item.date}>{dayLabel(item.date, observation.localDate, locale, labels)}</time>
+          <span className="lb-live-daily-condition" data-weather-foreground-protect=""><Icon size={18} aria-hidden="true" /><span>{label}</span></span>
+          <span className="lb-live-low" data-weather-foreground-protect="" aria-label={labels.low + ' ' + lo + unit}>{lo}°</span>
+          <span className="lb-live-temp-bar" data-weather-foreground-protect="" aria-hidden="true"><i style={{ left: start + '%', width: (end - start) + '%' }} /></span>
+          <span className="lb-live-high" data-weather-foreground-protect="" aria-label={labels.high + ' ' + hi + unit}>{hi}°</span>
         </li>
       })}
     </ul>
-    <button className="lb-live-longrange" data-qa="live-weather-long-range" type="button" onClick={onLongRange}>
-      {labels.extended}<ChevronRight size={18} aria-hidden="true" />
+    <button className="lb-live-longrange" data-qa="live-weather-long-range" data-weather-foreground-collider="button" type="button" onClick={onLongRange}>
+      <span data-weather-foreground-protect="">{labels.extended}</span><ChevronRight data-weather-foreground-protect="" size={18} aria-hidden="true" />
     </button>
   </section>
 }
@@ -211,15 +211,15 @@ function Nowcast({ observation, labels }: { observation: LiveWeatherObservation;
     if (slice[0]) buckets.push({ time: slice[0].time, precipitation: Math.max(...slice.map((x) => x.precipitation)) })
   }
   const max = Math.max(.01, ...buckets.map((item) => item.precipitation))
-  return <section className="lb-live-detail-card lb-live-nowcast" aria-label={labels.nowcast} data-qa="live-weather-nowcast">
-    <header className="lb-live-detail-heading"><h2><Umbrella size={17} aria-hidden="true" />{labels.nowcast}</h2></header>
-    {nowcast.summary?.trim() && <p>{nowcast.summary}</p>}
+  return <section className="lb-live-detail-card lb-live-nowcast" aria-label={labels.nowcast} data-qa="live-weather-nowcast" data-weather-foreground-collider="card">
+    <header className="lb-live-detail-heading"><h2 data-weather-foreground-protect=""><Umbrella size={17} aria-hidden="true" />{labels.nowcast}</h2></header>
+    {nowcast.summary?.trim() && <p data-weather-foreground-protect="">{nowcast.summary}</p>}
     {buckets.length > 0 && <>
-      <div className="lb-live-nowcast-bars" aria-hidden="true">
+      <div className="lb-live-nowcast-bars" data-weather-foreground-protect="" aria-hidden="true">
         {buckets.map((point, i) => <i key={point.time + i} style={{ height: Math.max(3, 100 * point.precipitation / max) + '%' }}
           data-wet={point.precipitation > 0 ? 'true' : 'false'} />)}
       </div>
-      <div className="lb-live-nowcast-times"><time dateTime={full[0]?.time}>{wallTime(full[0]?.time)}</time>
+      <div className="lb-live-nowcast-times" data-weather-foreground-protect=""><time dateTime={full[0]?.time}>{wallTime(full[0]?.time)}</time>
         <time dateTime={full[full.length - 1]?.time}>{wallTime(full[full.length - 1]?.time)}</time></div>
     </>}
   </section>
@@ -256,13 +256,13 @@ export default function LiveWeatherDetails({ observation, onLongRange }: LiveWea
   const showReadings = metrics.length > 0 || Boolean(observation.sunrise || observation.sunset)
   return <div className="lb-live-details" data-qa="live-weather-details">
     {alerts.length > 0 && <section className="lb-live-alerts" aria-label={labels.alert} data-qa="live-weather-alerts">
-      {alerts.map((alert, i) => <details className="lb-live-detail-card lb-live-alert" key={alert.title + i}>
+      {alerts.map((alert, i) => <details className="lb-live-detail-card lb-live-alert" data-weather-foreground-collider="card" key={alert.title + i}>
         <summary>
-          <TriangleAlert size={20} aria-hidden="true" />
-          <span><small>{alert.severityLabel || labels.alert}</small><strong>{alert.title}</strong></span>
-          <ChevronRight size={18} className="lb-live-alert-chevron" aria-hidden="true" />
+          <TriangleAlert data-weather-foreground-protect="" size={20} aria-hidden="true" />
+          <span data-weather-foreground-protect=""><small>{alert.severityLabel || labels.alert}</small><strong>{alert.title}</strong></span>
+          <ChevronRight size={18} className="lb-live-alert-chevron" data-weather-foreground-protect="" aria-hidden="true" />
         </summary>
-        <div className="lb-live-alert-body">
+        <div className="lb-live-alert-body" data-weather-foreground-protect="">
           {alert.description && <p>{alert.description}</p>}
           {(alert.issuingAuthority || alert.issuedAt) &&
             <small>{[alert.issuingAuthority, alert.issuedAt].filter(Boolean).join(' · ')}</small>}
@@ -273,18 +273,18 @@ export default function LiveWeatherDetails({ observation, onLongRange }: LiveWea
     <Hourly observation={observation} labels={labels} locale={locale} unit={temperatureUnit} />
     <Nowcast observation={observation} labels={labels} />
     {showReadings && <section className="lb-live-readings" aria-label={labels.readings}>
-      <h2>{labels.readings}</h2>
+      <h2 data-weather-foreground-protect="">{labels.readings}</h2>
       {metrics.length > 0 && <dl>{metrics.map((item) =>
         <Readout key={item.label} icon={item.icon} label={item.label} value={item.display} meta={item.meta} />)}</dl>}
       <Solar observation={observation} labels={labels} />
     </section>}
-    {advice && (advice.items.length > 0 || advice.notes.length > 0) && <section className="lb-live-detail-card lb-live-advice" aria-label={labels.advice}>
-      <header className="lb-live-detail-heading"><h2>{labels.advice}</h2></header>
-      {advice.items.length > 0 && <ul>{advice.items.map((item, i) => <li key={item.kind + i}>
+    {advice && (advice.items.length > 0 || advice.notes.length > 0) && <section className="lb-live-detail-card lb-live-advice" data-weather-foreground-collider="card" aria-label={labels.advice}>
+      <header className="lb-live-detail-heading"><h2 data-weather-foreground-protect="">{labels.advice}</h2></header>
+      {advice.items.length > 0 && <ul>{advice.items.map((item, i) => <li key={item.kind + i} data-weather-foreground-protect="">
         <strong>{item.title}</strong><p>{item.summary}</p>
         {item.detail && item.detail !== item.summary && <small>{item.detail}</small>}
       </li>)}</ul>}
-      {advice.notes.length > 0 && <div className="lb-live-advice-notes">{advice.notes.map((note, i) => <small key={i}>{note}</small>)}</div>}
+      {advice.notes.length > 0 && <div className="lb-live-advice-notes" data-weather-foreground-protect="">{advice.notes.map((note, i) => <small key={i}>{note}</small>)}</div>}
     </section>}
   </div>
 }

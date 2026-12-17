@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type Ref } from 'react'
 import { ChevronDown, Cloud, CloudFog, CloudHail, CloudRain, FlaskConical, Home, LocateFixed, MapPin, Moon, MoreHorizontal, RefreshCw, Snowflake, Sun, Wind } from 'lucide-react'
 import type { LiveWeatherObservation } from '../weatherModel'
 import type { WeatherType } from '../weatherTypes'
@@ -25,6 +25,7 @@ export interface LiveWeatherDashboardProps {
   onRefresh: () => void
   onHome: () => void
   onLongRange: () => void
+  foregroundCanvas?: Ref<HTMLCanvasElement>
 }
 
 const weatherIcons = {
@@ -34,7 +35,7 @@ const weatherIcons = {
 
 export default function LiveWeatherDashboard({
   observation, status, refreshing, stale, airQuality, updatedAt, locationLabel, message, preview,
-  onPreview, onBackToForecast, onChooseCity, onLocate, onRefresh, onHome, onLongRange,
+  onPreview, onBackToForecast, onChooseCity, onLocate, onRefresh, onHome, onLongRange, foregroundCanvas,
 }: LiveWeatherDashboardProps) {
   const { t, locale, temperatureUnit } = useI18n()
   const more = useRef<HTMLDetailsElement>(null)
@@ -85,7 +86,13 @@ export default function LiveWeatherDashboard({
 
   return (
     <div className="live-weather" data-qa="live-weather-root" data-status={status} data-preview={preview || undefined}>
-      <header className="live-weather__header">
+      <canvas
+        ref={foregroundCanvas}
+        className="live-weather__foreground"
+        aria-hidden="true"
+        data-qa="mobile-weather-foreground"
+      />
+      <header className="live-weather__header" data-weather-foreground-protect="">
         <div className="live-weather__header-inner">
           <h1 className="live-weather__place" data-qa="live-weather-location">
             <button type="button" onClick={onChooseCity} data-qa="live-weather-location-picker"
@@ -134,7 +141,7 @@ export default function LiveWeatherDashboard({
       <div className="live-weather__layout">
         <section className="live-weather__hero" data-qa="live-weather-hero" aria-label={t('liveCurrent')}>
           {preview && (
-            <div className="live-weather__preview-badge" role="status" data-qa="live-weather-preview-marker">
+            <div className="live-weather__preview-badge" data-weather-foreground-protect="" role="status" data-qa="live-weather-preview-marker">
               <FlaskConical size={15} aria-hidden="true" />
               <span>{t('livePreviewActive')}</span>
               <button type="button" data-qa="live-weather-back-to-forecast" onClick={onBackToForecast}>{t('liveExitPreview')}</button>
@@ -142,12 +149,12 @@ export default function LiveWeatherDashboard({
           )}
           {observation && current !== null ? (
             <>
-              <p className="live-weather__eyebrow">{t('liveCurrent')}</p>
-              <p className="live-weather__temperature" data-qa="live-weather-temperature">
+              <p className="live-weather__eyebrow" data-weather-foreground-protect="">{t('liveCurrent')}</p>
+              <p className="live-weather__temperature" data-weather-foreground-protect="" data-qa="live-weather-temperature">
                 <span aria-hidden="true">{current}<sup>°</sup></span>
                 <span className="sr-only">{current} {temperatureUnit}</span>
               </p>
-              <div className="live-weather__summary">
+              <div className="live-weather__summary" data-weather-foreground-protect="">
                 <div className="live-weather__condition">
                   <WeatherIcon size={19} aria-hidden="true" />
                   <p data-qa="live-weather-condition">{observation.conditionLabel}</p>
@@ -159,12 +166,12 @@ export default function LiveWeatherDashboard({
                 </p>
               </div>
               {validAir && (
-                <p className="live-weather__air" data-qa="live-weather-aqi">
+                <p className="live-weather__air" data-weather-foreground-protect="" data-qa="live-weather-aqi">
                   <span aria-hidden="true" />
                   {t('liveAirQuality')} {Math.round(airQuality.value)}{airQuality.category ? ` · ${airQuality.category}` : ''}
                 </p>
               )}
-              <div className="live-weather__timestamps">
+              <div className="live-weather__timestamps" data-weather-foreground-protect="">
                 {(formattedUpdated || stale || updating) && (
                   <p>
                     {formattedUpdated && <>{t(updatedAt ? 'lastUpdated' : 'liveObserved')} <time dateTime={timestamp ?? undefined}>{formattedUpdated}</time></>}
@@ -176,7 +183,7 @@ export default function LiveWeatherDashboard({
               </div>
             </>
           ) : (
-            <div className="live-weather__status" data-qa="live-weather-status" role={status === 'error' ? 'alert' : 'status'}>
+            <div className="live-weather__status" data-weather-foreground-protect="" data-qa="live-weather-status" role={status === 'error' ? 'alert' : 'status'}>
               <h2>{noObservationTitle}</h2>
               <p>{message || t(status === 'empty' ? 'liveChooseCityHelp' : status === 'error' ? 'liveUnavailableHelp' : 'liveLoadingHelp')}</p>
               {status !== 'loading' && (
@@ -194,7 +201,7 @@ export default function LiveWeatherDashboard({
       </div>
 
       <footer className="live-weather__footer">
-        <button type="button" onClick={preview ? onBackToForecast : event => startPreview(event.currentTarget)} data-qa="live-weather-preview">
+        <button type="button" onClick={preview ? onBackToForecast : event => startPreview(event.currentTarget)} data-qa="live-weather-preview" data-weather-foreground-protect="">
           <FlaskConical size={15} aria-hidden="true" />{t(preview ? 'liveExitPreview' : 'livePreview')}
         </button>
       </footer>

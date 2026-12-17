@@ -69,7 +69,7 @@ Backup files are generated locally. Translation source export contains only stat
 
 ## Weather Experience
 
-`/weather` hosts a full-screen Next.js App Router + React static export. Its default screen shows the chosen city’s real current conditions and available three-day and hourly data. Actual weather, city-local day/night, and temperature shape the background. **Scene preview** explicitly opens the reference-style controls without changing any real forecast. City lookup, cached forecasts, and location consent still use LifeBoard, and other routes remain Vue. See [attribution and media audit](docs/web-weather-attribution.md).
+`/weather` hosts a full-screen Next.js App Router + React static export. Its default screen shows the chosen city’s real current conditions and available three-day and hourly data. Actual weather, city-local day/night, and temperature shape the background. **Scene preview** explicitly opens the reference-style controls without changing any real forecast. On phones, rain and snow also pass in front of the forecast surfaces and leave small, card-relative impacts without catching input or obscuring readings. City lookup, cached forecasts, and location consent still use LifeBoard, and other routes remain Vue. See [attribution and media audit](docs/web-weather-attribution.md).
 
 ```bash
 npm ci

@@ -37,6 +37,7 @@ type SearchWaiter = { timer: ReturnType<typeof setTimeout>; resolve: (results: W
 export default function WeatherExperience() {
   const pending = useRef(new Map<number, SearchWaiter>())
   const sequence = useRef(0)
+  const foregroundCanvas = useRef<HTMLCanvasElement>(null)
   const [host, setHost] = useState(DEFAULT_HOST_STATE)
   const [mode, setMode] = useState<'manual' | 'forecast'>('forecast')
   const [preset, setPreset] = useState<WeatherType>('sunny')
@@ -153,13 +154,13 @@ export default function WeatherExperience() {
   return <I18nProvider initialLanguage={host.language}>
     <WeatherContext.Provider value={context}>
       {hasScene
-        ? <WeatherScene weather={weather} sunProgress={sunProgress} config={config} paused={paused} duration={duration} onLightningStrike={playThunder} />
+        ? <WeatherScene weather={weather} sunProgress={sunProgress} config={config} paused={paused} duration={duration} foregroundCanvas={foregroundCanvas} onLightningStrike={playThunder} />
         : <div className="lb-weather-neutral-sky" aria-hidden="true" data-qa="live-weather-neutral-scene" />}
       {forecast && <div className="lb-weather-ambient" aria-hidden="true" data-qa="live-weather-ambient"
         data-thermal={thermal} data-daypart={forecast.isDay ? 'day' : 'night'} data-scene={forecast.type} />}
       <main className="relative min-h-screen" data-qa="next-weather-page"
         data-weather-mode={preview ? 'preview' : 'live'} data-weather-status={host.status}>
-        <LiveWeatherDashboard observation={host.observation} status={host.status} refreshing={host.refreshing}
+        <LiveWeatherDashboard foregroundCanvas={foregroundCanvas} observation={host.observation} status={host.status} refreshing={host.refreshing}
           stale={host.stale} airQuality={host.airQuality} updatedAt={host.lastUpdated}
           locationLabel={host.locationLabel} message={host.locationMessage} preview={preview}
           onPreview={onPreview} onBackToForecast={onBackToForecast} onChooseCity={() => navigate('cities')}

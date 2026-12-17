@@ -88,7 +88,7 @@ function deferred() {
 async function prepared(browser, origin, viewport, options = {}) {
   const mobile = viewport.width < 600
   const context = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC', viewport,
-    isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: 'reduce', serviceWorkers: 'block' })
+    isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: options.reducedMotion ?? 'reduce', serviceWorkers: 'block' })
   const trace = { fixtures: [], unexpected: [], media: [], sockets: 0 }
   await context.addInitScript(({ gps, bridge, initialCity }) => {
     window.__qaNextWeather = { geo: 0, latest: null, messages: [] }
@@ -547,6 +547,263 @@ async function exerciseMobile(browser, origin) {
   } finally { await context.close() }
 }
 
+const foregroundQa = 'mobile-weather-foreground'
+const foregroundSelector = '[data-qa="' + foregroundQa + '"]'
+
+async function instrumentForeground(context) {
+  await context.addInitScript(({ foregroundQa }) => {
+    if (window === top) return
+    const proto = CanvasRenderingContext2D.prototype
+    const nativeRaf = requestAnimationFrame
+    const nativeClear = proto.clearRect
+    const observedCallbacks = new WeakSet()
+    let surfaces = []
+    const audit = {
+      nextCall: 0, time: null, call: null, callback: null, lastScene: null, lastForeground: null,
+      scenePaints: 0, foregroundPaints: 0, duplicatePaints: 0, splitCallbacks: 0, hits: 0, ridge: 0, freeze: false,
+    }
+    window.__qaMobilePrecipitation = audit
+    window.requestAnimationFrame = (callback) => nativeRaf.call(window, (timestamp) => {
+      if (audit.freeze && observedCallbacks.has(callback)) return
+      audit.time = timestamp
+      audit.call = ++audit.nextCall
+      audit.callback = callback
+      try { callback(timestamp) } finally { audit.time = null; audit.call = null; audit.callback = null }
+    })
+    proto.clearRect = function (...args) {
+      const layer = this.canvas.dataset.qa
+      const role = layer === foregroundQa ? 'Foreground' : layer === 'react-weather-canvas' ? 'Scene' : null
+      if (role === 'Foreground') surfaces = [...document.querySelectorAll('[data-weather-foreground-collider]')]
+        .map((element) => element.getBoundingClientRect())
+      if (role && audit.time !== null) {
+        if (audit.callback) observedCallbacks.add(audit.callback)
+        const type = 'last' + role
+        const other = role === 'Scene' ? audit.lastForeground : audit.lastScene
+        if (audit[type]?.time === audit.time) audit.duplicatePaints++
+        if (other?.time === audit.time && other.call !== audit.call) audit.splitCallbacks++
+        audit[type] = { time: audit.time, call: audit.call }
+        audit[role === 'Scene' ? 'scenePaints' : 'foregroundPaints']++
+      }
+      return nativeClear.apply(this, args)
+    }
+    function installTrace(method, counter) {
+      const original = proto[method]
+      proto[method] = function (...args) {
+        if (this.canvas.dataset.qa === foregroundQa) {
+          const [x, y] = args
+          if ([x, y].every(Number.isFinite) && surfaces.some((rect) => {
+            return x >= rect.left - 14 && x <= rect.right + 14 && y >= rect.top - 12 && y <= rect.bottom + 12 &&
+              (Math.abs(y - rect.top) <= 12 || Math.abs(x - rect.left) <= 12 || Math.abs(x - rect.right) <= 12)
+          })) audit[counter]++
+        }
+        return original.apply(this, args)
+      }
+    }
+    installTrace('ellipse', 'hits')
+    installTrace('quadraticCurveTo', 'ridge')
+    window.__qaMobilePrecipitationSample = (targetSelector) => {
+      const canvas = document.querySelector('[data-qa="' + foregroundQa + '"]')
+      const target = document.querySelector(targetSelector)
+      if (!canvas || !target) return null
+      const rect = target.getBoundingClientRect(), stage = canvas.getBoundingClientRect()
+      if (!stage.width || !stage.height || canvas.width <= 1 || canvas.height <= 1) return null
+      const protectedRects = [...document.querySelectorAll('[data-weather-foreground-protect]')]
+        .map((node) => node.getBoundingClientRect()).filter((box) => box.width >= 6 && box.height >= 6)
+      const protects = (x, y, inset) => protectedRects.some((box) => x >= box.left + inset && x <= box.right - inset &&
+        y >= box.top + inset && y <= box.bottom - inset)
+      const scaleX = canvas.width / stage.width, scaleY = canvas.height / stage.height
+      const ctx = canvas.getContext('2d')
+      const rails = [], face = []
+      let protectedSample = 0, protectedPaint = 0
+      const x0 = Math.max(1, Math.ceil(rect.left - 7)), x1 = Math.min(innerWidth - 1, Math.floor(rect.right + 7))
+      const y0 = Math.max(1, Math.ceil(rect.top - 10)), y1 = Math.min(innerHeight - 1, Math.floor(rect.bottom + 8))
+      if (x1 <= x0 || y1 <= y0) return null
+      const startX = Math.floor((x0 - stage.left) * scaleX), startY = Math.floor((y0 - stage.top) * scaleY)
+      const readWidth = Math.ceil((x1 - stage.left) * scaleX) - startX + 1
+      const readHeight = Math.ceil((y1 - stage.top) * scaleY) - startY + 1
+      const pixels = ctx.getImageData(startX, startY, readWidth, readHeight).data
+      const pixel = (x, y) => pixels[((Math.floor((y - stage.top) * scaleY) - startY) * readWidth +
+        Math.floor((x - stage.left) * scaleX) - startX) * 4 + 3]
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const alpha = pixel(x, y) ?? 0
+          if (protects(x, y, 3)) { protectedSample++; if (alpha >= 25) protectedPaint++ }
+          else if (alpha >= 25) {
+            const point = { x, y, alpha }
+            if (rails.length < 180 &&
+                (Math.abs(y - rect.top) < 11 || Math.abs(x - rect.left) < 12 || Math.abs(x - rect.right) < 12)) rails.push(point)
+            if (face.length < 180 && x >= rect.left + 2 && x <= rect.right - 2 &&
+                y >= rect.top + 2 && y <= rect.bottom - 2) face.push(point)
+          }
+        }
+      }
+      return { rails, face, protectedSample, protectedPaint, stageWidth: stage.width, stageHeight: stage.height }
+    }
+  }, { foregroundQa })
+}
+
+async function waitForMobilePaint(child, selector) {
+  await child.waitForFunction((target) => {
+    const sample = window.__qaMobilePrecipitationSample(target)
+    return sample && sample.rails.length >= 5
+  }, selector, { polling: 125, timeout: 12000 })
+  return child.evaluate((target) => window.__qaMobilePrecipitationSample(target), selector)
+}
+
+async function scenePixelComparison(page, child, targetSelector, requireInside) {
+  const capture = await child.waitForFunction(({ target, requireInside }) => {
+    const sample = window.__qaMobilePrecipitationSample(target)
+    if (!sample) return false
+    const rails = requireInside ? sample.face : sample.rails
+    if (rails.length < 5) return false
+    window.__qaMobilePrecipitation.freeze = true
+    return { ...sample, rails }
+  }, { target: targetSelector, requireInside }, { polling: 125, timeout: 9000 })
+  const sample = await capture.jsonValue()
+  await capture.dispose()
+  assert.ok(sample?.rails.length >= 5, 'Expected physically painted unprotected edge pixels')
+  assert.ok(sample.protectedSample > 0, 'Exercise actual protected text in the visible collider')
+  assert.equal(sample.protectedPaint, 0, 'Control and label glyphs are not painted over')
+  const on = (await page.screenshot({ animations: 'disabled' })).toString('base64')
+  await child.evaluate((selector) => { document.querySelector(selector).style.visibility = 'hidden' }, foregroundSelector)
+  const off = (await page.screenshot({ animations: 'disabled' })).toString('base64')
+  const difference = await page.evaluate(async ({ on, off, points }) => {
+    const unpack = async (input) => {
+      const bytes = Uint8Array.from(atob(input), (char) => char.charCodeAt(0))
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+      const canvas = new OffscreenCanvas(image.width, image.height)
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return ctx.getImageData(0, 0, image.width, image.height)
+    }
+    const [before, after] = await Promise.all([unpack(on), unpack(off)])
+    return points.filter(({ x, y }) => {
+      const at = (y * before.width + x) * 4
+      return Math.max(...[0, 1, 2].map((c) => Math.abs(before.data[at + c] - after.data[at + c]))) >= 8
+    }).length
+  }, { on, off, points: sample.rails })
+  await child.evaluate((selector) => { document.querySelector(selector).style.visibility = '' }, foregroundSelector)
+  assert.ok(difference >= 4, 'Foreground precipitation must change composited page pixels, not just its own canvas')
+  return difference
+}
+
+async function exerciseWetForeground(browser, origin, width, wetKind) {
+  const viewport = { width, height: 844 }
+  const data = forecast(wetKind === 'rain' ? 16 : -5, wetKind === 'rain' ? 61 : 71)
+  if (wetKind === 'rain') Object.assign(data.current, { rain: 8, precipitation: 8 })
+  else data.current.snowfall = 2
+  const { context, trace } = await prepared(browser, origin, viewport, {
+    saved: true, nextForecast: () => ({ data }), reducedMotion: 'no-preference',
+  })
+  await instrumentForeground(context)
+  try {
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    const { frame, child } = await openExperience(page, origin, viewport)
+    const live = qa(frame, 'live-weather-long-range')
+    await live.waitFor()
+    const expected = wetKind === 'rain' ? 'rainy' : 'snowy'
+    await child.waitForFunction((scene) => document.querySelector('[data-qa="react-weather-scene"]')?.dataset.sceneWeather === scene, expected)
+    const overlay = qa(frame, foregroundQa)
+    await overlay.waitFor({ state: 'visible', timeout: 7000 })
+    assert.equal(await overlay.getAttribute('aria-hidden'), 'true')
+    assert.equal(await overlay.evaluate((element) => getComputedStyle(element).pointerEvents), 'none')
+    assert.notEqual(await live.getAttribute('data-weather-foreground-collider'), null)
+    const target = '[data-qa="live-weather-long-range"]'
+    await child.evaluate((selector) => {
+      const top = document.querySelector(selector).getBoundingClientRect().top + window.scrollY
+      window.scrollTo({ top: Math.max(0, top - 246), behavior: 'instant' })
+    }, target)
+    await child.waitForFunction((selector) => {
+      const box = document.querySelector(selector).getBoundingClientRect()
+      return window.scrollY > 50 && box.top >= 85 && box.bottom < innerHeight
+    }, target)
+    const first = await waitForMobilePaint(child, target)
+    assert.equal(first.stageWidth, width)
+    assert.ok(await live.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+    }), 'Forecast CTA is still the hit target under the foreground')
+    if (wetKind === 'rain') {
+      await screenshot(page, 'foreground-rain-390-cta')
+      await page.setViewportSize({ width: 360, height: 820 })
+      await child.waitForFunction(() => innerWidth === 360)
+      assert.equal((await waitForMobilePaint(child, target)).stageWidth, 360)
+    }
+    const primitives = wetKind === 'rain' ? 'hits' : 'ridge'
+    await child.waitForFunction((key) => window.__qaMobilePrecipitation[key] >= 3, primitives, { polling: 125, timeout: 12000 })
+    const visiblePixels = await scenePixelComparison(page, child, target, wetKind === 'rain')
+    await screenshot(page, 'foreground-' + wetKind + '-' + (wetKind === 'rain' ? 360 : width) + '-cta')
+    const audit = await child.evaluate(() => {
+      const { scenePaints, foregroundPaints, duplicatePaints, splitCallbacks, hits, ridge } = window.__qaMobilePrecipitation
+      return { scenePaints, foregroundPaints, duplicatePaints, splitCallbacks, hits, ridge }
+    })
+    assert.ok(audit.scenePaints > 0 && audit.foregroundPaints > 0)
+    assert.equal(audit.duplicatePaints, 0)
+    assert.equal(audit.splitCallbacks, 0, 'The foreground may not schedule a second weather RAF')
+    assert.equal(await page.evaluate(() => window.__qaNextWeather.geo), 0)
+    assert.equal(await child.evaluate(() => window.__qaNextWeather.geo), 0)
+    if (wetKind === 'rain') {
+      await live.focus()
+      await live.press('Enter')
+      await page.waitForURL('**/weather/15-day')
+    }
+    assert.deepEqual(errors, [])
+    assertIsolation(trace)
+    console.log('Mobile ' + wetKind + ' foreground passed at ' + width + 'px: ' + JSON.stringify({ visiblePixels, ...audit }))
+  } finally { await context.close() }
+}
+
+async function exerciseInactiveForeground(browser, origin, viewport, weatherCode, reducedMotion) {
+  const { context, trace } = await prepared(browser, origin, viewport, {
+    saved: true, nextForecast: () => ({ data: forecast(16, weatherCode) }), reducedMotion,
+  })
+  await instrumentForeground(context)
+  try {
+    const page = await context.newPage()
+    const { frame, child } = await openExperience(page, origin, viewport)
+    await qa(frame, 'live-weather-hourly').waitFor()
+    await child.waitForFunction((weather) => document.querySelector('[data-qa="react-weather-scene"]')?.dataset.sceneWeather === weather, weatherCode === 61 ? 'rainy' : 'sunny')
+    const baseline = await child.evaluate(() => window.__qaMobilePrecipitation.foregroundPaints)
+    await child.evaluate(async () => {
+      for (let count = 0; count < 6; count++) await new Promise(requestAnimationFrame)
+    })
+    const after = await child.evaluate(() => window.__qaMobilePrecipitation.foregroundPaints)
+    assert.ok(after <= baseline + 1, 'Dry, desktop, or reduced-motion scene must not continuously paint foreground')
+    assertIsolation(trace)
+  } finally { await context.close() }
+}
+
+async function exercisePreviewForeground(browser, origin) {
+  const viewport = { width: 390, height: 844 }
+  const { context, trace } = await prepared(browser, origin, viewport, { saved: true, reducedMotion: 'no-preference' })
+  await instrumentForeground(context)
+  try {
+    const page = await context.newPage()
+    const { frame, child } = await openExperience(page, origin, viewport)
+    await qa(frame, 'live-weather-hourly').waitFor()
+    await openPanel(frame)
+    await qa(frame, 'react-weather-preset-rainy').click()
+    await qa(frame, 'live-weather-preview-marker').waitFor()
+    await qa(frame, foregroundQa).waitFor({ state: 'visible' })
+    await child.waitForFunction(() => document.querySelector('[data-qa="react-weather-scene"]')?.dataset.sceneWeather === 'rainy' &&
+      window.__qaMobilePrecipitation.foregroundPaints >= 5, undefined, { polling: 100 })
+    const audit = await child.evaluate(() => ({ duplicate: window.__qaMobilePrecipitation.duplicatePaints, split: window.__qaMobilePrecipitation.splitCallbacks }))
+    assert.deepEqual(audit, { duplicate: 0, split: 0 }, 'Preview reuses the single foreground animation coordinator')
+    assertIsolation(trace)
+  } finally { await context.close() }
+}
+
+async function exerciseForeground(browser, origin) {
+  await exerciseWetForeground(browser, origin, 390, 'rain')
+  await exerciseWetForeground(browser, origin, 320, 'snow')
+  await exercisePreviewForeground(browser, origin)
+  await exerciseInactiveForeground(browser, origin, { width: 1440, height: 900 }, 61, 'no-preference')
+  await exerciseInactiveForeground(browser, origin, { width: 390, height: 844 }, 0, 'no-preference')
+  await exerciseInactiveForeground(browser, origin, { width: 390, height: 844 }, 61, 'reduce')
+}
+
 // Playwright-managed Chromium is the default, CI may supply a known executable.
 const fontCount = verifyExport()
 const server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: 0 } })
@@ -563,9 +820,12 @@ try {
     ...(process.env.QA_CHROMIUM ? { executablePath: process.env.QA_CHROMIUM }
       : process.env.LIFEBOARD_QA_CHANNEL ? { channel: process.env.LIFEBOARD_QA_CHANNEL } : {}),
   })
-  await exerciseDashboard(browser, origin)
-  await exerciseDesktop(browser, origin)
-  await exerciseMobile(browser, origin)
+  if (process.env.QA_NEXT_WEATHER_FOREGROUND_ONLY !== '1') {
+    await exerciseDashboard(browser, origin)
+    await exerciseDesktop(browser, origin)
+    await exerciseMobile(browser, origin)
+  }
+  await exerciseForeground(browser, origin)
   console.log('Next /weather production QA passed: live desktop and mobile forecast/dashboard, loading/refresh/cache/error, 7 explicit presets, keyboard/time/theme, consent isolation, Vue utility routes, ' + fontCount + ' local Inter assets.')
 } finally {
   await browser?.close()

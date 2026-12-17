@@ -46,6 +46,12 @@ const CLOUDS = [
   { width: 1579, height: 341, period: 17, start: .04, gain: .15, tone: 'bright' },
 ] as const;
 
+/** On compact, wet scenes let an upper dark bank read separately from the falling foreground. */
+export function mobileRainCloudStrength(width: number, weather: WeatherType, cloudCover: number) {
+  if (width > 767 || (weather !== 'rainy' && weather !== 'hail') || !Number.isFinite(cloudCover)) return 0;
+  return Math.min(1, Math.max(0, cloudCover)) * .21;
+}
+
 export function paintOverlays(
   ctx: CanvasRenderingContext2D, w: number, h: number, weather: WeatherType,
   config: WeatherConfig, assets: Assets, seconds: number,
@@ -54,11 +60,25 @@ export function paintOverlays(
   try {
     if (weather === 'cloudy' || weather === 'rainy' || weather === 'hail') {
       const cover = config.cloudCover ?? .1;
+      const bank = mobileRainCloudStrength(w, weather, cover);
       if (cover > 0) {
         ctx.beginPath();
         ctx.rect(0, 0, w, Math.min(500, h));
         ctx.clip();
         const speed = Math.max(.2, config.speed);
+        if (bank > 0) {
+          ctx.save();
+          ctx.beginPath();
+          const upper = Math.min(450, h * .55);
+          ctx.rect(0, 0, w, upper);
+          ctx.clip();
+          const period = 1000;
+          const x = -(seconds * speed * 26 % period) - 140;
+          for (let left = x; left < w; left += period) {
+            assets.drawCloud(ctx, left, -upper * .07, period, upper, { variant: 1, alpha: bank, tone: 'overcast' });
+          }
+          ctx.restore();
+        }
         for (const [variant, band] of CLOUDS.entries()) {
           const x = -(seconds * speed / band.period * band.width % band.width);
           for (let left = x; left < w; left += band.width) {

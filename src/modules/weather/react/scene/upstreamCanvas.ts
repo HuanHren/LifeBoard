@@ -33,6 +33,7 @@ export interface WeatherCanvasInputs {
   canStrike(now: number): boolean;
   onLightningStrike(): void;
   onFpsUpdate?(fps: number): void;
+  onForegroundFrame?(now: number, config: WeatherConfig, motion: boolean): void;
 }
 
 export function startWeatherCanvas(canvas: HTMLCanvasElement, inputs: WeatherCanvasInputs) {
@@ -1590,6 +1591,7 @@ export function startWeatherCanvas(canvas: HTMLCanvasElement, inputs: WeatherCan
 
 
       paintOverlays(ctx, width, height, weather, configRef.current, assets, movingSeconds);
+      inputs.onForegroundFrame?.(now, configRef.current, motion);
     };
 
 
@@ -1642,6 +1644,7 @@ export function startWeatherCanvas(canvas: HTMLCanvasElement, inputs: WeatherCan
       fpsFrames = 0;
       inputs.onFpsUpdate?.(0);
       if (document.visibilityState === 'visible') animate(performance.now(), false);
+      else inputs.onForegroundFrame?.(performance.now(), configRef.current, false);
     }
   }
 

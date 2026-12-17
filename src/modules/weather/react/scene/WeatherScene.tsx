@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { WeatherConfig, WeatherType } from '../weatherTypes';
 import { backdropCss } from './sceneAtmosphere';
 import { startWeatherCanvas } from './upstreamCanvas';
+import { createMobileWeatherForeground } from './mobileWeatherForeground';
 
 export interface WeatherSceneProps {
   weather: WeatherType;
@@ -13,6 +14,7 @@ export interface WeatherSceneProps {
   duration: number;
   onLightningStrike?: () => void;
   onFpsUpdate?: (fps: number) => void;
+  foregroundCanvas?: RefObject<HTMLCanvasElement | null>;
 }
 
 const stageStyle = {
@@ -62,6 +64,10 @@ export default function WeatherScene(props: WeatherSceneProps) {
       }
     }
 
+    let foreground: ReturnType<typeof createMobileWeatherForeground> | undefined;
+    let connectedCanvas: HTMLCanvasElement | null = null;
+    let foregroundUnavailable = false;
+    const drawsPrecipitation = ['rainy', 'snowy', 'hail', 'icy'].includes(props.weather);
     previous.current = props.weather;
     engine.current = startWeatherCanvas(canvas, {
       weather: props.weather,
@@ -75,9 +81,28 @@ export default function WeatherScene(props: WeatherSceneProps) {
       },
       onLightningStrike: () => latest.current.onLightningStrike?.(),
       onFpsUpdate: (fps) => latest.current.onFpsUpdate?.(fps),
+      ...(drawsPrecipitation && { onForegroundFrame(now: number, config: WeatherConfig, motion: boolean) {
+        const layer = latest.current.foregroundCanvas?.current ?? null;
+        if (foregroundUnavailable || !layer || window.innerWidth > 767) {
+          foreground?.dispose();
+          foreground = undefined;
+          connectedCanvas = null;
+          return;
+        }
+        if (motion && connectedCanvas !== layer) {
+          foreground?.dispose();
+          const root = layer.closest<HTMLElement>('[data-qa="live-weather-root"]');
+          if (!root) return;
+          connectedCanvas = layer;
+          try { foreground = createMobileWeatherForeground(layer, root, props.weather); }
+          catch { foregroundUnavailable = true; layer.removeAttribute('data-active'); }
+        }
+        foreground?.frame(now, config, motion);
+      } }),
     });
 
     return () => {
+      foreground?.dispose();
       engine.current?.dispose();
       engine.current = undefined;
     };
