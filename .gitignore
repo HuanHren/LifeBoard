@@ -32,3 +32,9 @@ dist-ssr
 *.sw?
 
 .vercel
+
+# Isolated Next.js weather app
+/apps/web-weather/.next/
+/apps/web-weather/out/
+/apps/web-weather/next-env.d.ts
+/apps/web-weather/tsconfig.tsbuildinfo

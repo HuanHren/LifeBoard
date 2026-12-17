@@ -27,7 +27,7 @@ export const routes: RouteRecordRaw[] = [
     name: 'weather',
     component: () => import('@/modules/weather/WeatherPage.vue'),
     meta: {
-      layout: 'app',
+      layout: import.meta.env.VITE_ENABLE_WEATHER_EFFECTS_QA === 'true' && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) ? 'app' : 'weather-experience',
       navigationKey: 'weather',
       titleKey: 'navigation.weather.label',
     },

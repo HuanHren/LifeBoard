@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
-import { lstatSync, realpathSync, rmSync } from 'node:fs'
+import { cpSync, lstatSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 
@@ -76,8 +76,43 @@ function localWeatherReferenceBoundary(): Plugin {
   }
 }
 
+function nextWeatherStaticExport(): Plugin {
+  let output: { config: ResolvedConfig; source: string; outDirs: readonly string[] } | undefined
+  const experience = 'weather-experience'
+  return {
+    name: 'lifeboard-next-weather-export',
+    apply: 'build',
+    configResolved(config) {
+      if (!config.build.write) return
+      const source = resolve(config.root, 'apps/web-weather/out')
+      const options = config.build.rolldownOptions.output
+      const outputs = Array.isArray(options) ? options : [options]
+      const outDirs = [...new Set(outputs.map((item) => resolve(config.root, item?.dir ?? config.build.outDir))) ]
+      for (const outDir of outDirs) verifyOutputDirectory(config, outDir)
+      output = { config, source, outDirs }
+    },
+    writeBundle: {
+      order: 'post',
+      handler() {
+        if (!output) return
+        const source = output.source
+        if (!lstatSync(join(source, 'index.html'), { throwIfNoEntry: false })) return
+        if (relative(canonicalPath(source), source) !== '' || !lstatSync(join(source, '_next'), { throwIfNoEntry: false })?.isDirectory()) {
+          throw new Error('Invalid Next.js weather export. Run npm run build:weather to regenerate it.')
+        }
+        for (const outDir of output.outDirs) {
+          const root = verifyOutputDirectory(output.config, outDir)
+          const target = join(root, experience)
+          if (relative(canonicalPath(target), target) !== '') throw new Error('Unsafe Next.js weather destination.')
+          if (!lstatSync(target, { throwIfNoEntry: false })) cpSync(source, target, { recursive: true, errorOnExist: true, force: false })
+        }
+      },
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [vue(), tailwindcss(), localWeatherReferenceBoundary()],
+  plugins: [vue(), tailwindcss(), localWeatherReferenceBoundary(), nextWeatherStaticExport()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

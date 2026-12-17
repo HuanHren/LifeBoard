@@ -590,7 +590,8 @@ async function checkCommon(page, route, viewport, failures) {
     }
   }
 
-  if (!['Landing', 'NotFound'].includes(route.name) && audit.visibleCurrentPageCount === 0) {
+  const hasWeatherExperience = route.name === 'Weather' && await page.locator('main iframe[data-qa="react-weather-experience"]').isVisible()
+  if (!hasWeatherExperience && !['Landing', 'NotFound'].includes(route.name) && audit.visibleCurrentPageCount === 0) {
     addFailure(failures, route, viewport, 'active-navigation', 'No visible active navigation item with aria-current="page".')
   }
 
@@ -609,7 +610,110 @@ async function checkHome(page, route, viewport, failures) {
   if (quickActions === 0) addFailure(failures, route, viewport, 'home-actions', 'No visible Home action link or button found.')
 }
 
+async function checkReactWeather(page, iframe, route, viewport, failures) {
+  const fail = (check, message) => addFailure(failures, route, viewport, check, message)
+  const child = await (await iframe.elementHandle())?.contentFrame()
+  if (!child) {
+    fail('weather-react-frame', 'The Weather iframe did not expose a readable document.')
+    return
+  }
+  const main = child.locator('[data-qa="next-weather-page"]')
+  const badge = child.locator('[data-qa="react-weather-badge"]')
+  const panel = child.locator('[data-qa="react-weather-panel"]')
+  const close = panel.getByRole('button', { name: /^(Close Panel|关闭面板)$/i })
+  try {
+    await main.waitFor({ state: 'visible', timeout: 10_000 })
+    if (await close.isVisible()) await close.press('Escape', { timeout: 5_000 })
+    await badge.waitFor({ state: 'visible', timeout: 5_000 })
+    await badge.focus({ timeout: 5_000 })
+    if (!(await iframe.evaluate((element) => document.activeElement === element))) {
+      fail('weather-react-frame-focus', 'Focusing the weather badge did not move keyboard focus into the iframe.')
+    }
+    await badge.press('Enter')
+    await close.waitFor({ state: 'visible', timeout: 5_000 })
+    await child.waitForFunction(() => {
+      const p = document.querySelector('[data-qa="react-weather-panel"]')
+      return p?.getAttribute('aria-hidden') === 'false' && p.contains(document.activeElement)
+    }, null, { timeout: 5_000 })
+  } catch (error) {
+    fail('weather-react-panel-open', 'Keyboard could not enter or open the Weather panel: ' + error.message.split('\n')[0])
+    await checkAxe(child, route, viewport, failures, 'weather-frame')
+    return
+  }
+
+  // Run axe with the panel expanded so its accessible names and roles are included.
+  await checkAxe(child, route, viewport, failures, 'weather-frame')
+  const dimensions = await child.evaluate(() => {
+    const canvas = document.querySelector('[data-qa="react-weather-canvas"]')
+    const panel = document.querySelector('[data-qa="react-weather-panel"]')
+    const canvasRect = canvas?.getBoundingClientRect()
+    const panelRect = panel?.getBoundingClientRect()
+    const wide = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)
+    return {
+      width: innerWidth, height: innerHeight, scrollWidth: wide,
+      mainCount: document.querySelectorAll('main').length,
+      headingCount: document.querySelectorAll('main h1').length,
+      canvasFull: Boolean(canvasRect && canvasRect.width >= innerWidth - 1 && canvasRect.height >= innerHeight - 1),
+      panelFits: Boolean(panelRect && panelRect.left >= -1 && panelRect.right <= innerWidth + 1 && panelRect.bottom <= innerHeight + 1),
+      pointerBlockingCanvas: Array.from(document.querySelectorAll('canvas')).some((element) => getComputedStyle(element).pointerEvents !== 'none'),
+    }
+  })
+  const hostBounds = await iframe.boundingBox()
+  if (!hostBounds || Math.abs(dimensions.width - hostBounds.width) > 2 || Math.abs(dimensions.height - hostBounds.height) > 2) {
+    fail('weather-react-viewport', 'React Weather did not use the iframe’s actual rendered viewport.')
+  }
+  if (dimensions.scrollWidth > dimensions.width + OVERFLOW_TOLERANCE || !dimensions.panelFits) {
+    fail('weather-react-overflow', `Viewport ${dimensions.width}×${dimensions.height}, scrollWidth ${dimensions.scrollWidth}, panel within viewport ${dimensions.panelFits}.`)
+  }
+  if (dimensions.mainCount !== 1 || dimensions.headingCount !== 1) {
+    fail('weather-react-landmark', 'The iframe must have one main landmark and one H1.')
+  }
+  if (!dimensions.canvasFull) fail('weather-react-canvas-viewport', 'The weather Canvas did not fill the iframe viewport.')
+  if (dimensions.pointerBlockingCanvas) fail('weather-canvas-pointer-events', 'An iframe weather Canvas can receive pointer input.')
+
+  try {
+    await panel.locator('[data-qa="react-weather-city-search"]').click({ trial: true, timeout: 5_000 })
+    await panel.getByRole('button', { name: /^(World Map|世界地图)$/i }).click({ timeout: 5_000 })
+    const dialog = child.locator('[data-qa="react-weather-city-dialog"]')
+    await dialog.getByRole('button', { name: /^(Manage cities|管理城市)$/i }).click({ trial: true, timeout: 5_000 })
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden', timeout: 5_000 })
+  } catch (error) {
+    fail('weather-city-control-hit', 'Could not reach or exit the React city controls: ' + error.message.split('\n')[0])
+  }
+
+  try {
+    const forecast = panel.getByRole('button', { name: /^(Weather Forecast|天气预报)$/i })
+    await forecast.waitFor({ state: 'visible', timeout: 8_000 })
+    if (await forecast.getAttribute('aria-expanded') === 'false') await forecast.click({ timeout: 5_000 })
+    await panel.getByRole('button', { name: /^(7 Days|7\s*天)$/i }).click({ timeout: 5_000 })
+    await panel.getByRole('button', { name: /^(View 15-day forecast|查看\s*15\s*天预报)$/i }).click({ trial: true, timeout: 5_000 })
+  } catch (error) {
+    fail('weather-forecast-control-hit', 'Could not reach the React 15-day forecast control: ' + error.message.split('\n')[0])
+  }
+
+  try {
+    await close.press('Escape', { timeout: 5_000 })
+    await badge.waitFor({ state: 'visible', timeout: 5_000 })
+    await child.waitForFunction(() => document.activeElement?.matches('[data-qa="react-weather-badge"]'), null, { timeout: 5_000 })
+    await badge.click({ trial: true, timeout: 5_000 })
+  } catch (error) {
+    fail('weather-react-panel-focus-return', 'Escape did not close the panel and return focus to the Weather badge: ' + error.message.split('\n')[0])
+  }
+}
+
 async function checkWeather(page, route, viewport, failures) {
+  const iframe = page.locator('main iframe[data-qa="react-weather-experience"]')
+  if (await iframe.count()) {
+    await checkReactWeather(page, iframe, route, viewport, failures)
+    return
+  }
+  // Explicit flagged compatibility builds mount the former Vue laboratory.
+  if (!(await page.locator('main [data-qa="weather-effect-lab-toggle"]').count())) {
+    addFailure(failures, route, viewport, 'weather-react-frame', 'Neither the normal React iframe nor the legacy Weather QA fixture was rendered.')
+    return
+  }
+
   const result = await page.evaluate(() => {
     const main = document.querySelector('main')
     const topNav = document.querySelector('.app-top-nav')?.getBoundingClientRect()
@@ -1001,19 +1105,19 @@ async function runRouteSpecificChecks(page, route, viewport, failures) {
   if (route.name === 'NotFound') await checkNotFound(page, route, viewport, failures)
 }
 
-async function checkAxe(page, route, viewport, failures) {
+async function checkAxe(page, route, viewport, failures, scope = '') {
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
-  const violations = await page.evaluate(async () => {
-    const results = await globalThis.axe.run()
+  const violations = await page.evaluate(async (childScopedSeparately) => {
+    const results = childScopedSeparately ? await globalThis.axe.run(document, { iframes: false }) : await globalThis.axe.run()
     return results.violations
       .filter(({ impact }) => impact === 'serious' || impact === 'critical')
       .map(({ id, impact, help, nodes }) => ({
         id, impact, help, targets: nodes.map(({ target }) => target.join(' ')),
       }))
-  })
+  }, route.name === 'Weather')
 
   for (const { id, impact, help, targets } of violations) {
-    addFailure(failures, route, viewport, 'axe:' + id, impact + ': ' + help, targets.join(', '))
+    addFailure(failures, route, viewport, 'axe:' + id, (scope ? scope + ' ' : '') + impact + ': ' + help, targets.join(', '))
   }
 }
 
@@ -1021,7 +1125,7 @@ async function run() {
   const startedAt = Date.now()
   const { chromium } = loadPlaywright()
   const preview = await startPreview()
-  const browser = await chromium.launch({ headless: true, channel: process.env.QA_BROWSER_CHANNEL || undefined })
+  const browser = await chromium.launch({ headless: true, ...(process.env.QA_CHROMIUM ? { executablePath: process.env.QA_CHROMIUM } : { channel: process.env.QA_BROWSER_CHANNEL || undefined }) })
   const failures = []
   const results = []
   let consoleErrorCount = 0

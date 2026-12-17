@@ -74,6 +74,9 @@ jobs:
           npm run qa:persistence
           npm run qa:keyboard
 
+      - name: Next.js weather page and LifeBoard bridge
+        run: npm run qa:next-weather
+
       - name: Route accessibility QA
         run: npm run qa:a11y:routes:ci
 

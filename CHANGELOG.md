@@ -4,6 +4,12 @@ All notable changes to LifeBoard are documented in this file.
 
 ## 2026-12-17
 
+### Next.js 天气体验
+
+- `/weather` 改为独立的 Next.js App Router 和 React 全屏天气，采用 Web Weather 的面板、主题、参数、时间线和 Canvas 场景。其它 LifeBoard 页面保留 Vue。
+- 真实预报、城市搜索、定位授权和天气服务仍走 LifeBoard；特效预览不修改天气数据，声音继续默认关闭。原版未能确认来源的云雾贴图用程序绘制，雷电不做整屏频闪。
+- 保留城市管理和 15 日预报入口，加入完整 Next 浏览器验收。
+
 ### 天气实验室与动效细化
 
 - 天气页优先显示当前城市、温度和场景。预览、画质、音效和高级调节收进「天气实验室」，排水控件独立可用；合并重复的城市入口，保留有独立用途的降水时间线，并改善手机上的详情卡间距。

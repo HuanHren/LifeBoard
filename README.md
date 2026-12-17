@@ -67,18 +67,17 @@ Tools input is processed in memory and is not persisted. Forecast response data 
 
 Backup files are generated locally. Translation source export contains only static UI text, not user-created content or local data.
 
-## Weather Effects
+## Weather Experience
 
-The Weather page shows the current conditions first. Open **Weather Lab** to change **Follow forecast** or **Simulation preview**, choose a named preset (such as Torrential rain or Clear night), and tune individual layers under **Advanced effects**. These controls do not change the city, provider, forecast, or stored data. The weather sounds stay off unless you enable them. The separate drain button remains available on the Weather page whenever there is meltwater, accumulated water, or snow.
-
-Sky, cloud layers, precipitation, water refraction, and lightning are drawn locally with CSS and Canvas, with no bitmap weather backgrounds. Underwater distortion and lightning cracks affect decorative layers only; forecast text, buttons, and card layout stay intact. Sound is synthesized locally. The motion-quality menu can turn the overlay off. Reduced motion keeps a still weather scene; high-contrast settings retain native content and controls without a decorative overlay.
-
-Browser regression uses a loopback-only, explicitly flagged build and synthetic forecasts. The normal production build does not expose the QA controller:
+`/weather` hosts the full-screen Next.js App Router + React static export. The reference-style control panel changes weather modes without modifying forecasts or city settings. City lookup, live forecasts and explicit location consent still use LifeBoard. **World Map** opens LifeBoard’s city chooser without third-party map tiles. Other routes remain Vue. See [attribution and media audit](docs/web-weather-attribution.md).
 
 ```bash
-VITE_ENABLE_WEATHER_EFFECTS_QA=true npm run build -- --outDir .qa/weather-effects-ci
-QA_DIST=.qa/weather-effects-ci npm run qa:weather-effects
+npm ci
+npm run build
+npm run preview -- --host 127.0.0.1
 ```
+
+Open the preview’s `/weather`. The build copies the Next export into `dist/weather-experience/`. Run `npm run qa:next-weather` for the normal experience. Historical Vue physics tests may still run on a separate loopback-only build with `VITE_ENABLE_WEATHER_EFFECTS_QA=true` and `QA_DIST` pointing to that build.
 
 ## Backup And Restore
 

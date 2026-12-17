@@ -13,6 +13,7 @@ export default defineConfig({
       'tests/persistence/**/*.test.ts',
       'tests/calendar/**/*.test.ts',
       'tests/weather-effects/**/*.test.ts',
+      'tests/weather-react/**/*.test.ts',
     ],
   },
 })
