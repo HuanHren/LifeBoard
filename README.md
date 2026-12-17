@@ -200,7 +200,7 @@ LifeBoard is hosted on Vercel: https://life-board-two.vercel.app/
 3. Use the Vite framework preset.
 4. Use `npm run build` as the build command.
 5. Use `dist` as the output directory.
-6. Leave environment variables empty for the default Open-Meteo experience. The optional Xiaomi Weather proxy requires server-only `XIAOMI_WEATHER_*` variables in Development or Preview; W1 does not enable them for Production. Never use `VITE_` variables for Xiaomi credentials.
+6. Leave environment variables empty for an Open-Meteo-only local setup. A deployment may enable Xiaomi for supported Chinese-language locations by setting `VITE_XIAOMI_WEATHER_ENABLED=true` and configuring the existing server-only `XIAOMI_WEATHER_*` settings. Never put Xiaomi credentials in `VITE_` variables. Explicit current-location lookups ask before sending coordinates directly from the browser to BigDataCloud so that the confirmed area can be named even when Xiaomi is unavailable.
 
 `vercel.json` keeps `/api/*` available for Vercel Functions and rewrites other direct requests to `index.html`, allowing Vue Router to preserve clean history-mode routes. After deployment, test direct access to `/`, `/calendar`, `/weather`, `/todos`, `/tools`, `/bookmarks`, `/settings`, `/missing-route`, and the POST-only `/api/caiyun-weather`, `/api/amap-geocode`, and `/api/amap-reverse-geocode` routes.
 

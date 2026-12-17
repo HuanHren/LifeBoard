@@ -26,6 +26,7 @@ export interface WeatherProviderCapabilities {
 export interface WeatherProviderPreferences {
   provider: WeatherProviderId
   hasCaiyunToken: boolean
+  hasExplicitProvider: boolean
 }
 
 export type WeatherProviderStorageError =

@@ -83,6 +83,41 @@ describe('Xiaomi current-location Store integration', () => {
     return store
   }
 
+  it('defaults a new supported session to Xiaomi without storing an explicit choice', () => {
+    const store = useWeatherStore()
+    store.initializeProviderPreferences()
+    store.setLocale('zh-CN')
+    expect(store.preferredProvider).toBe('xiaomi')
+    expect(window.localStorage.getItem('lifeboard.weather.provider')).toBeNull()
+  })
+
+  it('tries Xiaomi first for an explicitly confirmed GPS choice without changing a saved provider', async () => {
+    window.localStorage.setItem('lifeboard.weather.provider', 'openMeteo')
+    const store = useWeatherStore()
+    store.initializeProviderPreferences()
+    store.setLocale('zh-CN')
+    const location = createConfirmedXiaomiCurrentLocation(candidate, { latitude: 34.411, longitude: 114.193 })
+
+    await store.selectLocation(location, { preferXiaomiForDevice: true })
+
+    expect(runtime.fetchSnapshot.mock.calls[0]?.[0]?.provider).toBe('xiaomi')
+    expect(store.weather?.provider).toBe('xiaomi')
+    expect(store.preferredProvider).toBe('openMeteo')
+    expect(window.localStorage.getItem('lifeboard.weather.provider')).toBe('openMeteo')
+  })
+
+  it('retains a confirmed device area label even when the forecast provider omits it', async () => {
+    const store = configureXiaomiStore()
+    const location = {
+      ...createConfirmedXiaomiCurrentLocation(candidate, { latitude: 34.411, longitude: 114.193 }),
+      name: '尉氏县',
+      displayLabel: '河南省 · 开封市 · 尉氏县',
+    }
+    await store.selectLocation(location)
+    expect(store.weather?.location.displayLabel).toBe(location.displayLabel)
+    expect(JSON.parse(window.localStorage.getItem('lifeboard-weather-location') ?? '{}')).toHaveProperty('displayLabel', location.displayLabel)
+  })
+
   it('commits unresolved GPS coordinates without reusing a stale Xiaomi ID', async () => {
     const store = configureXiaomiStore()
     store.synchronizeLocation(candidate)
@@ -130,6 +165,25 @@ describe('Xiaomi current-location Store integration', () => {
       providerLocationIds: { xiaomi: 'candidate-key' },
     })
     expect(window.localStorage.length).toBeGreaterThan(0)
+  })
+
+  it('never persists a cancelled device forecast even when a provider ignores abort', async () => {
+    const store = configureXiaomiStore()
+    const aborter = new AbortController()
+    let finish!: (value: ReturnType<typeof createXiaomiProviderSnapshot>) => void
+    runtime.fetchSnapshot.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const pending = store.selectLocation(createConfirmedXiaomiCurrentLocation(candidate, {
+      latitude: 34.411,
+      longitude: 114.193,
+    }), { preferXiaomiForDevice: true, callerSignal: aborter.signal })
+
+    await vi.waitFor(() => expect(runtime.fetchSnapshot).toHaveBeenCalled())
+    aborter.abort()
+    finish(createXiaomiProviderSnapshot())
+
+    await expect(pending).resolves.toBe(false)
+    expect(store.selectedLocation).toBeNull()
+    expect(window.localStorage.getItem('lifeboard-weather-location')).toBeNull()
   })
 
   it('Home and Weather reuse the same committed Store snapshot', async () => {

@@ -1,4 +1,4 @@
-import { computed, shallowRef, type ShallowRef } from 'vue'
+import { computed, shallowRef, type Ref, type ShallowRef } from 'vue'
 import type { AppLocale } from '@/i18n/types'
 import type { ProviderWeatherSnapshot } from '@/modules/weather/providers/types'
 import { xiaomiWeatherEnabled } from '@/modules/weather/providers/weatherFeatureFlags'
@@ -30,7 +30,7 @@ type ForecastCacheUiState =
 
 interface CurrentForecastContext {
   selectedLocation: ShallowRef<WeatherLocation | null>
-  provider: Readonly<ShallowRef<WeatherProviderId>>
+  provider: Readonly<Ref<WeatherProviderId>>
   activeLocale: Readonly<ShallowRef<AppLocale>>
   hasCaiyunToken: Readonly<ShallowRef<boolean>>
   persistLocation: (location: WeatherLocation) => boolean
@@ -134,12 +134,31 @@ export function createWeatherCurrentForecast({
     commitForecastCacheState(cacheState, cached)
   }
 
+  function displayForecastFor(
+    providerSnapshot: ProviderWeatherSnapshot,
+    targetLocation: WeatherLocation,
+  ): WeatherSnapshot {
+    const snapshot = adaptProviderSnapshotForDisplay(providerSnapshot)
+    if (!String(targetLocation.id).startsWith('current-location-')) return snapshot
+
+    // A forecast station's name or centroid does not replace the user's resolved device area.
+    return {
+      ...snapshot,
+      location: {
+        ...targetLocation,
+        timezone: snapshot.location.timezone,
+        elevation: snapshot.location.elevation,
+      },
+    }
+  }
+
   function restoreCachedForecast(
     cached: PersistedWeatherSnapshot,
     freshness: 'fresh' | 'stale',
     commitSelectedLocation: boolean,
+    targetLocation: WeatherLocation,
   ) {
-    const snapshot = adaptProviderSnapshotForDisplay(cached.snapshot)
+    const snapshot = displayForecastFor(cached.snapshot, targetLocation)
     commitSnapshot(snapshot, {
       cacheState: freshness === 'fresh' ? 'fresh-cache' : 'stale',
       commitSelectedLocation,
@@ -161,12 +180,13 @@ export function createWeatherCurrentForecast({
       commitSelectedLocation?: boolean
       forceRefresh?: boolean
       persistLocationOnSuccess?: boolean
+      callerSignal?: AbortSignal
     } = {},
   ) {
     const targetLocation =
       location ?? selectedLocation.value ?? pendingForecastLocation.value
 
-    if (!targetLocation) {
+    if (!targetLocation || options.callerSignal?.aborted) {
       return false
     }
 
@@ -185,7 +205,7 @@ export function createWeatherCurrentForecast({
     )
     const cacheEnabled = isWeatherProviderCacheEnabled(runtimeProvider)
 
-    const existing = forecastRequests.current(cacheKey)
+    const existing = options.callerSignal ? null : forecastRequests.current(cacheKey)
     if (existing) return existing
     const request = forecastRequests.begin()
     const { signal } = request
@@ -202,6 +222,9 @@ export function createWeatherCurrentForecast({
     if (canReuseFallback) {
       if (options.persistLocationOnSuccess && !persistLocation(targetLocation)) return false
       if (commitSelectedLocation) selectedLocation.value = targetLocation
+      if (String(targetLocation.id).startsWith('current-location-')) {
+        weather.value = { ...currentWeather, location: targetLocation }
+      }
       return true
     }
 
@@ -216,7 +239,7 @@ export function createWeatherCurrentForecast({
     const cacheFreshness = inspection.freshness
 
     if (!options.forceRefresh && cached && cacheFreshness === 'stale') {
-      restoreCachedForecast(cached, 'stale', commitSelectedLocation)
+      restoreCachedForecast(cached, 'stale', commitSelectedLocation, targetLocation)
       forecastStatus.value = 'loading'
       forecastError.value = null
       forecastCacheState.value = 'refreshing'
@@ -265,6 +288,14 @@ export function createWeatherCurrentForecast({
     refreshError.value = null
     retryAvailableAt.value = null
 
+    const cancelOnCallerAbort = () => {
+      if (!request.isCurrent()) return
+      forecastRequests.cancel()
+      pendingForecastLocation.value = null
+      forecastStatus.value = weather.value ? 'success' : 'idle'
+    }
+    options.callerSignal?.addEventListener('abort', cancelOnCallerAbort, { once: true })
+
     return forecastRequests.track(request, cacheKey, async () => {
       if (!request.isCurrent()) return false
       try {
@@ -281,7 +312,7 @@ export function createWeatherCurrentForecast({
           },
         })
         if (!request.isCurrent()) return false
-        const snapshot = adaptProviderSnapshotForDisplay(result.snapshot)
+        const snapshot = displayForecastFor(result.snapshot, targetLocation)
 
         if (options.persistLocationOnSuccess && !persistLocation(snapshot.location)) {
           forecastStatus.value = 'error'
@@ -352,6 +383,8 @@ export function createWeatherCurrentForecast({
           ? recoveryState.value === 'rate-limited' ? 'rate-limited' : 'offline-stale'
           : 'error-no-data'
         return false
+      } finally {
+        options.callerSignal?.removeEventListener('abort', cancelOnCallerAbort)
       }
     })
   }

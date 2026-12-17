@@ -118,7 +118,7 @@ export const enUS = {
   'settings.weatherProvider.helper':
     'Choose whether Weather loads forecasts from Open-Meteo or Caiyun Weather on this browser.',
   'settings.weatherProvider.helperWithXiaomi':
-    'Choose the weather forecast source used by this browser. Xiaomi is limited to supported Development and Preview verification.',
+    'Choose the forecast source for this browser. If enabled, Xiaomi is available for supported locations in Chinese. Open-Meteo can provide a fallback.',
   'settings.weatherProvider.openMeteoLabel': 'Open-Meteo',
   'settings.weatherProvider.openMeteoDescription':
     'No token required. City search and forecasts can use Open-Meteo.',
@@ -127,7 +127,7 @@ export const enUS = {
     'Requires a token you provide. Forecast requests use the selected city coordinates.',
   'settings.weatherProvider.xiaomiLabel': 'Xiaomi Weather',
   'settings.weatherProvider.xiaomiDescription':
-    'Development and Preview only. Select a Xiaomi city result before loading its verified Chinese forecast contract.',
+    'For supported Chinese-language locations when enabled. Choose a matching Xiaomi city; Open-Meteo can serve locations Xiaomi does not support.',
   'settings.weatherProvider.xiaomiUnsupportedLocale':
     'Unavailable in English because the Xiaomi en-US upstream contract has not been verified.',
   'settings.weatherProvider.xiaomiLocationRequired':

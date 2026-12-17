@@ -1,4 +1,4 @@
-import { computed, shallowRef, type ShallowRef } from 'vue'
+import { computed, shallowRef, type Ref, type ShallowRef } from 'vue'
 import type { AppLocale } from '@/i18n/types'
 import { xiaomiWeatherEnabled } from '@/modules/weather/providers/weatherFeatureFlags'
 import { getEffectiveWeatherProvider, isWeatherProviderCacheEnabled } from '@/modules/weather/providers/weatherProviderEligibility'
@@ -20,7 +20,7 @@ interface LongRangeCacheEntry {
 interface LongRangeContext {
   weather: ShallowRef<WeatherSnapshot | null>
   selectedLocation: ShallowRef<WeatherLocation | null>
-  provider: ShallowRef<WeatherProviderId>
+  provider: Readonly<Ref<WeatherProviderId>>
   activeLocale: ShallowRef<AppLocale>
   hasCaiyunToken: ShallowRef<boolean>
   fallbackFromProvider: ShallowRef<WeatherProviderId | null>

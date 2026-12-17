@@ -29,7 +29,6 @@ const dialog = ref<HTMLDialogElement | null>(null)
 let returnFocus: HTMLElement | null = null
 
 function handleCancel() {
-  if (props.mode === 'resolving') return
   emit('cancel')
 }
 
@@ -198,8 +197,7 @@ function formatDistance(distanceKm: number | undefined) {
       <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <BaseButton
           data-qa="xiaomi-current-location-cancel"
-          :disabled="mode === 'resolving'"
-          variant="secondary"
+                    variant="secondary"
           @click="handleCancel"
         >
           {{ t('weather.currentLocation.cancel') }}

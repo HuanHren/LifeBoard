@@ -26,7 +26,7 @@ describe('Weather W3 persistence compatibility', () => {
 
   it('keeps Open-Meteo as the default for old browsers with no preference', () => {
     expect(loadWeatherProviderPreferences()).toEqual({
-      ok: true, data: { provider: 'openMeteo', hasCaiyunToken: false },
+      ok: true, data: { provider: 'openMeteo', hasCaiyunToken: false, hasExplicitProvider: false },
     })
   })
 

@@ -58,6 +58,9 @@ function compactLocationName() {
   const fallbackCurrentLocation = t('home.weather.currentLocationLabel')
   const fallbackLabel = name.trim() || fallbackCurrentLocation
   const label = displayLabel?.trim() ?? ''
+  if (String(props.snapshot.weather.location.id).startsWith('current-location-') && label) {
+    return label
+  }
 
   if (
     source === 'amap-geolocation' &&

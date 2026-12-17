@@ -116,7 +116,7 @@ onMounted(() => {
       && !selectedLocation.value
     ) {
       hasAttemptedAutoLocation.value = true
-      void requestCurrentLocationWeather()
+      void currentLocation.requestCurrentLocation({ background: true })
     }
   })
 })

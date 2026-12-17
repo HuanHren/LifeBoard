@@ -39,7 +39,8 @@ export function normalizeChineseAdministrativeName(value: string) {
 }
 
 function isSuitableXiaomiQuery(value: string) {
-  return value.length >= 2
+  return value.length >= 2 && value.length <= 50
+    && !/[0-9\p{Cc}\p{Cf}]/u.test(value)
     && !TOO_LOCAL_SUFFIXES.some((suffix) => value.endsWith(suffix))
     && !/^-?\d+(?:\.\d+)?(?:\s*,\s*-?\d+(?:\.\d+)?)?$/.test(value)
 }
@@ -124,16 +125,23 @@ function isAcceptableCandidate(
   reverseLocation: ReverseGeocodedLocation,
   query: string,
 ) {
-  const countryMatches = candidate.countryCode.trim().toUpperCase() === 'CN'
-    || includesAdministrativeName(candidate, reverseLocation.countryName)
-  const nameMatches = candidate.name.trim() === query.trim()
-    || normalizeChineseAdministrativeName(candidate.name)
-      === normalizeChineseAdministrativeName(query)
-  const administrationMatches = includesAdministrativeName(
-    candidate,
-    reverseLocation.principalSubdivision,
-  ) || includesAdministrativeName(candidate, reverseLocation.city)
-  return countryMatches && (nameMatches || administrationMatches)
+  const countryCode = candidate.countryCode.trim().toUpperCase()
+  if (countryCode ? countryCode !== 'CN' : !includesAdministrativeName(candidate, reverseLocation.countryName)) return false
+  if (!candidate.providerLocationIds?.xiaomi?.trim()) return false
+
+  const distance = haversineDistanceKm(reverseLocation, candidate)
+  const nameMatches = normalizeChineseAdministrativeName(candidate.name)
+    === normalizeChineseAdministrativeName(query)
+  const cityMatches = includesAdministrativeName(candidate, reverseLocation.city)
+  const districtMatches = includesAdministrativeName(candidate, query)
+  // Station centers are not the device position. Reject demonstrably distant homonyms
+  // and only offer nearby sub-locations that also match the identified administrative area.
+  const cityQuery = normalizeChineseAdministrativeName(query)
+    === normalizeChineseAdministrativeName(reverseLocation.city ?? '')
+  return Number.isFinite(distance) && (
+    (nameMatches && distance <= (cityQuery ? 120 : 65))
+    || (districtMatches && cityMatches && distance <= 25)
+  )
 }
 
 export function rankXiaomiCurrentLocationCandidates(
@@ -192,7 +200,6 @@ export async function resolveXiaomiCurrentLocation(
     )
   }
 
-  const combined: WeatherLocation[] = []
   let searchCount = 0
   let ranked: RankedXiaomiLocationCandidate[] = []
   let hasAcceptableCandidate = false
@@ -203,11 +210,12 @@ export async function resolveXiaomiCurrentLocation(
     }
     const results = await dependencies.searchXiaomi(query, signal)
     searchCount += 1
-    combined.push(...results)
-    ranked = rankXiaomiCurrentLocationCandidates(combined, reverseLocation, query)
-    hasAcceptableCandidate = results.some((candidate) =>
-      isAcceptableCandidate(candidate, reverseLocation, query),
-    )
+    if (signal?.aborted) {
+      throw new CurrentLocationResolutionError('aborted', 'The location request was cancelled.')
+    }
+    const acceptable = results.filter((candidate) => isAcceptableCandidate(candidate, reverseLocation, query))
+    ranked = rankXiaomiCurrentLocationCandidates(acceptable, reverseLocation, query)
+    hasAcceptableCandidate = ranked.length > 0
     if (hasAcceptableCandidate) {
       break
     }
@@ -226,6 +234,7 @@ export async function resolveXiaomiCurrentLocation(
 export function createConfirmedXiaomiCurrentLocation(
   candidate: WeatherLocation,
   coordinates: CurrentCoordinates,
+  verifiedArea?: WeatherLocation,
 ): WeatherLocation {
   const locationKey = candidate.providerLocationIds?.xiaomi?.trim()
   if (!locationKey) {
@@ -237,11 +246,17 @@ export function createConfirmedXiaomiCurrentLocation(
 
   return {
     ...candidate,
+    ...(verifiedArea ? {
+      name: verifiedArea.name,
+      admin1: verifiedArea.admin1,
+      country: verifiedArea.country || candidate.country,
+      countryCode: verifiedArea.countryCode,
+    } : {}),
     id: `current-location-${coordinates.longitude.toFixed(5)}-${coordinates.latitude.toFixed(5)}`,
     latitude: coordinates.latitude,
     longitude: coordinates.longitude,
     providerLocationIds: { xiaomi: locationKey },
-    displayLabel: candidate.displayLabel
+    displayLabel: verifiedArea?.displayLabel ?? candidate.displayLabel
       ?? [candidate.name, candidate.admin1, candidate.country].filter(Boolean).join(', '),
     source: 'xiaomi',
   }

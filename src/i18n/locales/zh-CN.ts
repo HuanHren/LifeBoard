@@ -232,7 +232,7 @@ export const zhCN = {
   'settings.weatherProvider.helper':
     '选择此浏览器中天气模块使用 Open-Meteo 还是 Caiyun Weather 加载预报。',
   'settings.weatherProvider.helperWithXiaomi':
-    '选择此浏览器天气模块使用的预报数据源。小米天气仅限受支持的开发与预览验证环境。',
+    '选择此浏览器使用的天气预报来源。小米天气启用后，可用于受支持的中文地区；不可用时可使用 Open-Meteo。',
   'settings.weatherProvider.openMeteoLabel': 'Open-Meteo',
   'settings.weatherProvider.openMeteoDescription':
     '不需要 Token。城市搜索和天气预报可以使用 Open-Meteo。',
@@ -241,7 +241,7 @@ export const zhCN = {
     '需要你提供 Token。预报请求会使用当前选择城市的坐标。',
   'settings.weatherProvider.xiaomiLabel': '小米天气',
   'settings.weatherProvider.xiaomiDescription':
-    '仅用于开发和预览环境。请先选择一个小米城市搜索结果，再加载已经验证的中文天气合同。',
+    '启用后支持中文地区。请选择匹配的小米城市；小米不支持的地点可以使用 Open-Meteo。',
   'settings.weatherProvider.xiaomiUnsupportedLocale':
     '英文模式暂不可用，因为小米 en-US 上游合同尚未验证。',
   'settings.weatherProvider.xiaomiLocationRequired':

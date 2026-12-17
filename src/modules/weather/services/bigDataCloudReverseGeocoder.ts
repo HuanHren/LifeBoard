@@ -1,3 +1,4 @@
+import type { AppLocale } from '@/i18n/types'
 import type {
   CurrentCoordinates,
   CurrentLocationResolutionErrorCode,
@@ -123,7 +124,7 @@ export function normalizeBigDataCloudReverseResponse(
 
 export async function reverseGeocodeCurrentCoordinates(
   coordinates: CurrentCoordinates,
-  options: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+  options: { signal?: AbortSignal; fetchImpl?: typeof fetch; locale?: AppLocale } = {},
 ): Promise<ReverseGeocodedLocation> {
   if (!isValidCurrentCoordinates(coordinates)) {
     throw new CurrentLocationResolutionError(
@@ -135,44 +136,65 @@ export async function reverseGeocodeCurrentCoordinates(
   const url = new URL(BIG_DATA_CLOUD_REVERSE_GEOCODE_URL)
   url.searchParams.set('latitude', String(coordinates.latitude))
   url.searchParams.set('longitude', String(coordinates.longitude))
-  url.searchParams.set('localityLanguage', 'zh')
+  url.searchParams.set('localityLanguage', options.locale === 'en-US' ? 'en' : 'zh')
 
-  let response: Response
+  if (options.signal?.aborted) {
+    throw new CurrentLocationResolutionError('aborted', 'The location request was cancelled.')
+  }
+
+  const controller = new AbortController()
+  let timedOut = false
+  const timeout = globalThis.setTimeout(() => { timedOut = true; controller.abort() }, 8000)
+  const cancelFromCaller = () => controller.abort()
+  options.signal?.addEventListener('abort', cancelFromCaller, { once: true })
+
   try {
-    response = await (options.fetchImpl ?? fetch)(url, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal: options.signal,
-    })
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    let response: Response
+    try {
+      response = await (options.fetchImpl ?? fetch)(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      })
+    } catch (error) {
+      if (!timedOut && error instanceof DOMException && error.name === 'AbortError') {
+        throw new CurrentLocationResolutionError('aborted', 'The location request was cancelled.')
+      }
+      throw new CurrentLocationResolutionError(
+        'reverse-network',
+        'The location name service is unavailable.',
+        { cause: error },
+      )
+    }
+
+    if (options.signal?.aborted) {
       throw new CurrentLocationResolutionError('aborted', 'The location request was cancelled.')
     }
-    throw new CurrentLocationResolutionError(
-      'reverse-network',
-      'The location name service is unavailable.',
-      { cause: error },
-    )
-  }
+    if (!response.ok) {
+      throw new CurrentLocationResolutionError(
+        'reverse-http',
+        'The location name service returned an error.',
+        { status: response.status },
+      )
+    }
 
-  if (!response.ok) {
-    throw new CurrentLocationResolutionError(
-      'reverse-http',
-      'The location name service returned an error.',
-      { status: response.status },
-    )
-  }
+    let payload: unknown
+    try {
+      payload = await response.json()
+    } catch (error) {
+      throw new CurrentLocationResolutionError(
+        'reverse-contract',
+        'The location name response was not valid JSON.',
+        { cause: error },
+      )
+    }
 
-  let payload: unknown
-  try {
-    payload = await response.json()
-  } catch (error) {
-    throw new CurrentLocationResolutionError(
-      'reverse-contract',
-      'The location name response was not valid JSON.',
-      { cause: error },
-    )
+    if (options.signal?.aborted) {
+      throw new CurrentLocationResolutionError('aborted', 'The location request was cancelled.')
+    }
+    return normalizeBigDataCloudReverseResponse(payload, coordinates)
+  } finally {
+    globalThis.clearTimeout(timeout)
+    options.signal?.removeEventListener('abort', cancelFromCaller)
   }
-
-  return normalizeBigDataCloudReverseResponse(payload, coordinates)
 }

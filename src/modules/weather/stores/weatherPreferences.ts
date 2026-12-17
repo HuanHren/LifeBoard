@@ -16,8 +16,9 @@ import {
 import type { WeatherProviderId, WeatherProviderMessage, WeatherProviderStorageError } from '@/modules/weather/types/weatherProvider'
 
 /** Browser persistence and preference state only. The facade coordinates request invalidation. */
-export function createWeatherPreferences() {
-  const provider = shallowRef<WeatherProviderId>('openMeteo')
+export function createWeatherPreferences(getDefaultProvider: () => WeatherProviderId) {
+  const provider = shallowRef<WeatherProviderId>(getDefaultProvider())
+  let hasExplicitProvider = false
   const hasCaiyunToken = shallowRef(false)
   const providerMessage = shallowRef<WeatherProviderMessage | null>(null)
   const providerPersistenceError = shallowRef<WeatherProviderStorageError | null>(null)
@@ -27,18 +28,24 @@ export function createWeatherPreferences() {
   const amapPersistenceError = shallowRef<WeatherAmapStorageError | null>(null)
 
   function initializeProviderPreferences() {
-    const result = loadWeatherProviderPreferences()
+    const result = loadWeatherProviderPreferences(getDefaultProvider())
 
     if (result.ok) {
+      hasExplicitProvider = result.data.hasExplicitProvider
       provider.value = result.data.provider
       hasCaiyunToken.value = result.data.hasCaiyunToken
       providerPersistenceError.value = null
       return
     }
 
+    hasExplicitProvider = false
     provider.value = 'openMeteo'
     hasCaiyunToken.value = false
     providerPersistenceError.value = result.error
+  }
+
+  function refreshDefaultProvider() {
+    if (!hasExplicitProvider && !providerPersistenceError.value) provider.value = getDefaultProvider()
   }
 
   function initializeAmapPreferences() {
@@ -65,6 +72,7 @@ export function createWeatherPreferences() {
     }
 
     beforeCommit()
+    hasExplicitProvider = true
     provider.value = nextProvider
     providerPersistenceError.value = null
     providerMessage.value = 'providerSaved'
@@ -155,6 +163,7 @@ export function createWeatherPreferences() {
   }
 
   function synchronizeProvider(nextProvider: WeatherProviderId) {
+    hasExplicitProvider = false
     provider.value = nextProvider
     hasCaiyunToken.value = false
     providerMessage.value = null
@@ -168,6 +177,6 @@ export function createWeatherPreferences() {
     autoLocationOnHome, amapMessage, amapPersistenceError,
     initializeProviderPreferences, initializeAmapPreferences, setProvider, saveCaiyunToken,
     clearCaiyunToken, clearProviderMessage, saveAmapKey, clearAmapKey, setAutoLocationOnHome,
-    clearAmapMessage, synchronizeProvider,
+    clearAmapMessage, synchronizeProvider, refreshDefaultProvider,
   }
 }

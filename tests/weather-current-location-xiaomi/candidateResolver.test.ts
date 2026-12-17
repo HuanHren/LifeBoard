@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { makeCurrentWeatherLocation } from '@/modules/weather/services/currentLocationArea'
 import {
   buildXiaomiCurrentLocationQueries,
   createConfirmedXiaomiCurrentLocation,
@@ -114,6 +115,17 @@ describe('Xiaomi current-location query and candidate resolver', () => {
     expect(searchXiaomi).not.toHaveBeenCalled()
   })
 
+  it('does not offer distant same-name or foreign results as trustworthy device locations', async () => {
+    const searchXiaomi = vi.fn().mockResolvedValue([
+      candidate({ latitude: 25, longitude: 102 }),
+      candidate({ countryCode: 'CA', country: 'Canada', providerLocationIds: { xiaomi: 'foreign-key' } }),
+    ])
+    await expect(resolveXiaomiCurrentLocation(reverseLocation, {
+      reverseGeocode: vi.fn().mockResolvedValue(reverseLocation),
+      searchXiaomi,
+    })).rejects.toMatchObject({ code: 'xiaomi-no-candidate' })
+  })
+
   it('deduplicates candidates by the real Xiaomi locationKey', () => {
     const ranked = rankXiaomiCurrentLocationCandidates([
       candidate(),
@@ -178,6 +190,23 @@ describe('Xiaomi current-location query and candidate resolver', () => {
       candidate({ providerLocationIds: undefined }),
       reverseLocation,
     )).toThrowError(expect.objectContaining({ code: 'xiaomi-no-candidate' }))
+  })
+
+  it('keeps verified province, city and district separate from a station title and never guesses a street', () => {
+    const area = makeCurrentWeatherLocation(reverseLocation, {
+      ...reverseLocation, locality: '未验证的人民路',
+    }, '当前位置')
+    expect(area.displayLabel).toBe('河南省 · 开封市 · 尉氏县')
+    expect(area.displayLabel).not.toContain('人民路')
+    expect(createConfirmedXiaomiCurrentLocation(candidate({ name: '小米气象站' }), reverseLocation, area))
+      .toMatchObject({ displayLabel: area.displayLabel, name: '尉氏县', providerLocationIds: { xiaomi: 'sanitized-key' } })
+  })
+
+  it('shows rounded coordinates and no fabricated district when name lookup could not confirm an area', () => {
+    const area = makeCurrentWeatherLocation(reverseLocation, null, '当前位置')
+    expect(area.displayLabel).toBe('当前位置 · 34.41, 114.19')
+    expect(area.displayLabel).not.toContain('尉氏县')
+    expect(area.providerLocationIds).toBeUndefined()
   })
 
   it('keeps zero-distance coordinates valid', () => {

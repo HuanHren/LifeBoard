@@ -29,7 +29,9 @@ function getStorage(): WeatherProviderStorageResult<Storage> {
   }
 }
 
-export function loadWeatherProviderPreferences(): WeatherProviderStorageResult<WeatherProviderPreferences> {
+export function loadWeatherProviderPreferences(
+  defaultProvider: WeatherProviderId = 'openMeteo',
+): WeatherProviderStorageResult<WeatherProviderPreferences> {
   const storageResult = getStorage()
 
   if (!storageResult.ok) {
@@ -38,7 +40,7 @@ export function loadWeatherProviderPreferences(): WeatherProviderStorageResult<W
 
   try {
     const storedProvider = storageResult.data.getItem(WEATHER_PROVIDER_STORAGE_KEY)
-    const provider = storedProvider === null ? 'openMeteo' : storedProvider
+    const provider = storedProvider === null ? defaultProvider : storedProvider
 
     if (!isWeatherProviderId(provider)) {
       return { ok: false, error: 'invalidProvider' }
@@ -48,6 +50,7 @@ export function loadWeatherProviderPreferences(): WeatherProviderStorageResult<W
       ok: true,
       data: {
         provider,
+        hasExplicitProvider: storedProvider !== null,
         hasCaiyunToken:
           storageResult.data.getItem(WEATHER_CAIYUN_TOKEN_STORAGE_KEY) !== null,
       },

@@ -79,13 +79,18 @@ export const useWeatherStore = defineStore('weather', () => {
   const isInitialized = shallowRef(false)
   const currentLocationRequests = createWeatherRequestSlot<boolean>()
 
-  const preferences = createWeatherPreferences()
+  const preferences = createWeatherPreferences(() =>
+    xiaomiWeatherEnabled && activeLocale.value === 'zh-CN' ? 'xiaomi' : 'openMeteo',
+  )
   const {
     provider, hasCaiyunToken, providerMessage, providerPersistenceError, hasAmapKey,
     autoLocationOnHome, amapMessage, amapPersistenceError, initializeProviderPreferences,
     initializeAmapPreferences, clearProviderMessage, saveAmapKey, clearAmapKey,
     setAutoLocationOnHome, clearAmapMessage,
   } = preferences
+
+  const deviceProvider = shallowRef<WeatherProviderId | null>(null)
+  const forecastPreference = computed(() => deviceProvider.value ?? provider.value)
 
   const {
     pendingForecastLocation, weather, providerSnapshot, forecastStatus, forecastError, providerError,
@@ -95,18 +100,18 @@ export const useWeatherStore = defineStore('weather', () => {
     loadForecast, retryForecast, resetForecastDisplay, cancelCurrentForecast,
     resetResilienceDisplayState, showMissingTokenState,
   } = createWeatherCurrentForecast({
-    selectedLocation, provider, activeLocale, hasCaiyunToken, persistLocation, getErrorMessage,
+    selectedLocation, provider: forecastPreference, activeLocale, hasCaiyunToken, persistLocation, getErrorMessage,
   })
 
   const { searchQuery, searchResults, searchStatus, searchError, searchNotice, searchCities, clearSearchResults } = createWeatherSearch(provider, activeLocale, hasAmapKey, getErrorMessage)
   const { airQuality, airQualityStatus, airQualityError, airQualityLocationId, airQualityRequestLocationId, airQualityFetchedAt, displayAirQuality, displayAirQualityStatus, displayAirQualityError, loadAirQuality, retryAirQuality, clearAirQuality } = createWeatherAirQuality(weather, selectedLocation)
-  const { longRangeForecast, longRangeStatus, longRangeError, longRangeLocationKey, loadLongRangeForecast, clearLongRangeForecast } = createWeatherLongRange({ weather, selectedLocation, provider, activeLocale, hasCaiyunToken, fallbackFromProvider, servingProvider, getErrorMessage })
+  const { longRangeForecast, longRangeStatus, longRangeError, longRangeLocationKey, loadLongRangeForecast, clearLongRangeForecast } = createWeatherLongRange({ weather, selectedLocation, provider: forecastPreference, activeLocale, hasCaiyunToken, fallbackFromProvider, servingProvider, getErrorMessage })
   const { favoriteCities, favoriteMessage, hasSelectedFavorite, initializeFavorites, addSelectedLocationToFavorites, removeFavoriteCity, selectFavoriteCity, clearFavoriteMessage, synchronizeFavoriteCities } = createWeatherFavorites(selectedLocation, selectLocation)
 
   const hasLocation = computed(() => selectedLocation.value !== null)
   const providerAvailability = computed<WeatherProviderAvailability>(() =>
     getWeatherProviderAvailability({
-      provider: provider.value,
+      provider: forecastPreference.value,
       locale: activeLocale.value,
       location: selectedLocation.value ?? pendingForecastLocation.value,
       xiaomiEnabled: xiaomiWeatherEnabled,
@@ -115,7 +120,7 @@ export const useWeatherStore = defineStore('weather', () => {
   )
   const effectiveProvider = computed<WeatherProviderId>(() =>
     getEffectiveWeatherProvider({
-      provider: provider.value,
+      provider: forecastPreference.value,
       locale: activeLocale.value,
       location: selectedLocation.value ?? pendingForecastLocation.value,
       xiaomiEnabled: xiaomiWeatherEnabled,
@@ -123,7 +128,7 @@ export const useWeatherStore = defineStore('weather', () => {
     }),
   )
   const locationResolutionState = computed<WeatherLocationResolutionState>(() =>
-    provider.value === 'xiaomi' &&
+    forecastPreference.value === 'xiaomi' &&
     !providerAvailability.value.available &&
     providerAvailability.value.reason === 'missing-provider-location'
       ? 'required'
@@ -221,8 +226,27 @@ export const useWeatherStore = defineStore('weather', () => {
     }
   }
 
-  async function selectLocation(location: WeatherLocation) {
+  async function selectLocation(
+    location: WeatherLocation,
+    options: { preferXiaomiForDevice?: boolean; allowOpenMeteoForDevice?: boolean; callerSignal?: AbortSignal } = {},
+  ) {
+    if (options.callerSignal?.aborted) return false
     currentLocationRequests.cancel()
+    const prioritize = options.preferXiaomiForDevice === true
+      && location.id.toString().startsWith('current-location-')
+      && !!location.providerLocationIds?.xiaomi
+      && xiaomiWeatherEnabled
+      && activeLocale.value === 'zh-CN'
+    const nextDeviceProvider = prioritize
+      ? 'xiaomi'
+      : options.allowOpenMeteoForDevice && provider.value === 'caiyun' && !hasCaiyunToken.value
+        ? 'openMeteo'
+        : null
+    if (deviceProvider.value !== nextDeviceProvider) {
+      cancelCurrentForecast()
+      clearLongRangeForecast()
+    }
+    deviceProvider.value = nextDeviceProvider
     clearSearchResults()
     if (selectedLocation.value && createAirQualityLocationId(selectedLocation.value) !== createAirQualityLocationId(location)) {
       clearLongRangeForecast()
@@ -231,6 +255,7 @@ export const useWeatherStore = defineStore('weather', () => {
     const loaded = await loadForecast(location, {
       commitSelectedLocation: true,
       persistLocationOnSuccess: true,
+      callerSignal: options.callerSignal,
     })
 
     if (loaded && weather.value && createAirQualityLocationId(weather.value.location) === createAirQualityLocationId(location)) {
@@ -245,6 +270,7 @@ export const useWeatherStore = defineStore('weather', () => {
   }
 
   function cancelProviderRequests() {
+    deviceProvider.value = null
     cancelCurrentForecast()
     currentLocationRequests.cancel()
     clearSearchResults()
@@ -263,13 +289,13 @@ export const useWeatherStore = defineStore('weather', () => {
 
   function saveCaiyunToken(tokenInput: string) {
     if (!preferences.saveCaiyunToken(tokenInput)) return false
-    if (provider.value === 'caiyun' && selectedLocation.value) void loadForecast(selectedLocation.value)
+    if (forecastPreference.value === 'caiyun' && selectedLocation.value) void loadForecast(selectedLocation.value)
     return true
   }
 
   function clearCaiyunToken() {
     if (!preferences.clearCaiyunToken()) return false
-    if (provider.value === 'caiyun') {
+    if (forecastPreference.value === 'caiyun') {
       cancelCurrentForecast()
       clearLongRangeForecast()
       showMissingTokenState()
@@ -326,6 +352,7 @@ export const useWeatherStore = defineStore('weather', () => {
     clearSearchResults()
     clearAirQuality()
     clearWeatherForecastCache()
+    deviceProvider.value = null
     selectedLocation.value = null
     resetForecastDisplay()
     searchError.value = null
@@ -338,6 +365,7 @@ export const useWeatherStore = defineStore('weather', () => {
     currentLocationRequests.cancel()
     clearSearchResults()
     clearAirQuality()
+    deviceProvider.value = null
     selectedLocation.value = location
     resetForecastDisplay()
     clearLongRangeForecast()
@@ -355,6 +383,7 @@ export const useWeatherStore = defineStore('weather', () => {
     if (activeLocale.value === nextLocale) return
 
     activeLocale.value = nextLocale
+    preferences.refreshDefaultProvider()
     clearSearchResults()
     clearAirQuality()
     clearLongRangeForecast()

@@ -1,6 +1,8 @@
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 import type { AppLocale } from '@/i18n/types'
 import { reverseGeocodeCurrentCoordinates } from '@/modules/weather/services/bigDataCloudReverseGeocoder'
+import { makeCurrentWeatherLocation } from '@/modules/weather/services/currentLocationArea'
+import type { WeatherLocation } from '@/modules/weather/types/weather'
 import {
   createConfirmedXiaomiCurrentLocation,
   resolveXiaomiCurrentLocation,
@@ -30,15 +32,16 @@ export interface UseCurrentLocationWeatherOptions {
 }
 
 export interface CurrentLocationWorkflowDependencies {
-  getCurrentPosition: () => Promise<GeolocationPosition>
+  getCurrentPosition: (options?: { background?: boolean }) => Promise<GeolocationPosition>
+  reverseGeocode?: typeof reverseGeocodeCurrentCoordinates
   resolve: typeof resolveXiaomiCurrentLocation
 }
 
-function defaultGetCurrentPosition() {
+function defaultGetCurrentPosition({ background = false }: { background?: boolean } = {}) {
   return new Promise<GeolocationPosition>((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, reject, {
       enableHighAccuracy: false,
-      maximumAge: 300000,
+      maximumAge: background ? 300000 : 0,
       timeout: 10000,
     })
   })
@@ -98,6 +101,8 @@ export function useCurrentLocationWeather(
   const selectedCandidateIndex = shallowRef<number | null>(null)
   const errorCode = shallowRef<CurrentLocationResolutionErrorCode | null>(null)
   const pendingCoordinates = shallowRef<CurrentCoordinates | null>(null)
+  const pendingArea = shallowRef<WeatherLocation | null>(null)
+  const canUseXiaomiForDevice = () => weatherStore.xiaomiWeatherEnabled && options.locale.value === 'zh-CN'
   let activeToken = 0
   let resolutionController: AbortController | null = null
 
@@ -117,6 +122,7 @@ export function useCurrentLocationWeather(
     candidates.value = []
     selectedCandidateIndex.value = null
     pendingCoordinates.value = null
+    pendingArea.value = null
     status.value = 'idle'
   }
 
@@ -126,20 +132,15 @@ export function useCurrentLocationWeather(
     resetDialogState()
   }
 
-  async function commitUnresolvedCoordinates(coordinates: CurrentCoordinates) {
-    await weatherStore.selectUnresolvedCurrentCoordinates({
-      ...coordinates,
-      fallbackName: options.fallbackName(),
-    })
-  }
-
-  async function requestCurrentLocation() {
+  async function requestCurrentLocation({ background = false }: { background?: boolean } = {}) {
     invalidateActiveRequest()
     const token = activeToken
     errorCode.value = null
     candidates.value = []
     selectedCandidateIndex.value = null
     dialogMode.value = null
+    pendingCoordinates.value = null
+    pendingArea.value = null
 
     if (
       typeof window === 'undefined'
@@ -156,7 +157,7 @@ export function useCurrentLocationWeather(
 
     status.value = 'locating'
     try {
-      const position = await dependencies.getCurrentPosition()
+      const position = await dependencies.getCurrentPosition({ background })
       if (token !== activeToken) return false
       const coordinates = {
         latitude: position.coords.latitude,
@@ -164,10 +165,9 @@ export function useCurrentLocationWeather(
       }
       pendingCoordinates.value = coordinates
 
-      const shouldResolveXiaomi = weatherStore.xiaomiWeatherEnabled
-        && weatherStore.provider === 'xiaomi'
-        && options.locale.value === 'zh-CN'
-      if (shouldResolveXiaomi) {
+      // A new third-party lookup is always a separate, explicit, per-click decision.
+      // The optional Home auto-use flow keeps its original AMap/provider path.
+      if (!background) {
         status.value = 'awaiting-consent'
         dialogMode.value = 'consent'
         return true
@@ -203,19 +203,27 @@ export function useCurrentLocationWeather(
     errorCode.value = null
 
     try {
+      const signal = resolutionController.signal
+      const locale = options.locale.value
+      const reverseGeocode = dependencies.reverseGeocode ?? reverseGeocodeCurrentCoordinates
+      const reverse = await reverseGeocode(coordinates, { signal, locale })
+      if (token !== activeToken || signal.aborted) return false
+      pendingArea.value = makeCurrentWeatherLocation(coordinates, reverse, options.fallbackName(), locale)
+
+      if (!canUseXiaomiForDevice() || reverse.countryCode !== 'CN') {
+        return await useResolvedArea(pendingArea.value, token)
+      }
+
       const result = await dependencies.resolve(
         coordinates,
         {
-          reverseGeocode: reverseGeocodeCurrentCoordinates,
+          // Reuse this click's single consented lookup; no additional request.
+          reverseGeocode: async () => reverse,
           searchXiaomi: weatherProviderRuntime.searchXiaomi,
         },
-        resolutionController.signal,
+        signal,
       )
-      if (
-        token !== activeToken
-        || weatherStore.provider !== 'xiaomi'
-        || options.locale.value !== 'zh-CN'
-      ) return false
+      if (token !== activeToken || signal.aborted || !canUseXiaomiForDevice()) return false
 
       candidates.value = result.candidates
       selectedCandidateIndex.value = null
@@ -226,15 +234,35 @@ export function useCurrentLocationWeather(
       if (token !== activeToken) return false
       const code = resolutionErrorCode(error)
       if (code === 'aborted') return false
-      await commitUnresolvedCoordinates(coordinates)
-      if (token !== activeToken) return false
-      errorCode.value = code
-      status.value = 'idle'
-      dialogMode.value = 'error'
-      return false
+      const knownArea = pendingArea.value
+      const fallback = knownArea ?? makeCurrentWeatherLocation(
+        coordinates, null, options.fallbackName(), options.locale.value,
+      )
+      return await useResolvedArea(fallback, token, knownArea ? 'xiaomi-no-candidate' : code)
     } finally {
       if (token === activeToken) resolutionController = null
     }
+  }
+
+  async function useResolvedArea(
+    location: WeatherLocation,
+    token: number,
+    warning?: CurrentLocationResolutionErrorCode,
+  ) {
+    const selected = await weatherStore.selectLocation(location, {
+      allowOpenMeteoForDevice: true,
+      callerSignal: resolutionController?.signal,
+    })
+    if (token !== activeToken) return false
+
+    resetDialogState()
+    errorCode.value = selected ? warning ?? null : warning ?? 'position-unavailable'
+    if (selected) {
+      await options.onSelected?.()
+    } else {
+      dialogMode.value = 'error'
+    }
+    return selected
   }
 
   async function confirmCandidate() {
@@ -244,18 +272,28 @@ export function useCurrentLocationWeather(
       !coordinates
       || index === null
       || !candidates.value[index]
-      || weatherStore.provider !== 'xiaomi'
-      || options.locale.value !== 'zh-CN'
+      || !canUseXiaomiForDevice()
     ) return false
 
     const token = activeToken
+    resolutionController = new AbortController()
+    const { signal } = resolutionController
     status.value = 'confirming'
     const location = createConfirmedXiaomiCurrentLocation(
       candidates.value[index].location,
       coordinates,
+      pendingArea.value ?? undefined,
     )
-    const selected = await weatherStore.selectLocation(location)
-    if (token !== activeToken) return false
+    const selected = await weatherStore.selectLocation(location, { preferXiaomiForDevice: true, callerSignal: signal })
+    if (token !== activeToken || signal.aborted) return false
+    if (!selected && pendingArea.value) {
+      try {
+        return await useResolvedArea(pendingArea.value, token, 'xiaomi-no-candidate')
+      } finally {
+        if (token === activeToken) resolutionController = null
+      }
+    }
+    resolutionController = null
     if (!selected) {
       errorCode.value = 'position-unavailable'
       status.value = 'awaiting-confirmation'

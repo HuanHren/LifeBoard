@@ -57,13 +57,15 @@ describe('Xiaomi current-location UI, privacy, and persistence contracts', () =>
     expect(composableSource).toContain('resolutionController?.abort()')
     expect(composableSource).toContain('token !== activeToken')
     expect(composableSource).toContain('onBeforeUnmount(cancel)')
-    expect(composableSource).toContain("weatherStore.provider !== 'xiaomi'")
-    expect(composableSource).toContain("options.locale.value !== 'zh-CN'")
+    expect(composableSource).toContain('canUseXiaomiForDevice')
+    expect(composableSource).toContain("options.locale.value === 'zh-CN'")
+    expect(composableSource).toContain('callerSignal: signal')
   })
 
   it('prevents Home auto-location from running the Xiaomi third-party flow', () => {
     expect(homeSource).toContain("provider.value !== 'xiaomi'")
     expect(homeSource).toContain('autoLocationOnHome.value')
+    expect(homeSource).toContain('requestCurrentLocation({ background: true })')
   })
 
   it('provides the existing manual-search route from both UI entry points', () => {
