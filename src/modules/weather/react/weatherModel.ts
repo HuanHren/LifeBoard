@@ -1,4 +1,5 @@
 import type { WeatherLocation, WeatherSnapshot } from '../types/weather'
+import type { CanonicalWeatherCondition, ProviderWeatherSnapshot } from '../providers/types'
 import { WEATHER_CONDITION_CODES } from '../constants/weatherConditionCodes'
 import { getWeatherCondition } from '../utils/weatherCodes'
 import { DEFAULT_CONFIG, type ForecastData, type WeatherConfig, type WeatherData, type WeatherType } from './weatherTypes'
@@ -25,6 +26,7 @@ export interface LiveWeatherDay {
   conditionCode: number
   conditionLabel: string
   scene: WeatherType
+  nightCondition?: CanonicalWeatherCondition
 }
 
 export interface LiveWeatherObservation {
@@ -54,6 +56,8 @@ export interface LiveWeatherObservation {
   provider: WeatherSnapshot['provider']
   hourly: LiveWeatherHour[]
   daily: LiveWeatherDay[]
+  /** Display-only additional provider rows for the in-page outlook, capped at 15. */
+  extendedDaily?: LiveWeatherDay[]
   alerts: Pick<WeatherSnapshot['alerts'][number], 'title' | 'description' | 'severityLabel' | 'status' | 'issuingAuthority' | 'issuedAt' | 'provider'>[]
   shortTermPrecipitation: WeatherSnapshot['shortTermPrecipitation']
   advice: WeatherSnapshot['advice']
@@ -161,7 +165,7 @@ export function weatherSnapshotsMatchLocation(snapshot: WeatherSnapshot | null, 
 const englishCondition = (code: number) => getWeatherCondition(code).label
 
 /** The observation is display-only and does not include credentials, raw position or location identity. */
-export function weatherDisplayPayload(snapshot: WeatherSnapshot, locationName: string, labelCondition = englishCondition) {
+export function weatherDisplayPayload(snapshot: WeatherSnapshot, locationName: string, labelCondition = englishCondition, normalized?: ProviderWeatherSnapshot | null) {
   const { current, timezone } = snapshot
   const currentWall = localWallClock(current.time, timezone)
   const localDate = currentWall?.slice(0, 10) ?? null
@@ -199,12 +203,28 @@ export function weatherDisplayPayload(snapshot: WeatherSnapshot, locationName: s
       precipitationProbability: finite(item.precipitationProbability), windSpeed: finite(item.windSpeed),
       conditionCode: code, conditionLabel: labelCondition(code), scene: conditionWeatherScene(code), isDay: item.isDay }
   })
-  const daily: LiveWeatherDay[] = upcomingDays.slice(0, 4).map((item) => {
+  const nativeNight = normalized?.provider === 'xiaomi' && snapshot.provider === 'xiaomi'
+    && normalized.updatedAt === snapshot.fetchedAt && normalized.current.observedAt === current.time
+    && (snapshot.location.providerLocationIds?.xiaomi === normalized.location.providerLocationId ||
+      (normalized.location.latitude === snapshot.location.latitude && normalized.location.longitude === snapshot.location.longitude))
+    ? new Map(normalized.daily.map(item => [item.date, item.nightCondition.id])) : null
+  function projectDay(item: WeatherSnapshot['daily'][number]): LiveWeatherDay {
     const code = conditionCode(item.condition.code)
+    const night = nativeNight?.get(item.date)
     return { date: item.date, temperatureMin: finite(item.temperatureMin), temperatureMax: finite(item.temperatureMax),
       precipitationSum: finite(item.precipitationSum), precipitationProbability: finite(item.precipitationProbabilityMax),
-      windSpeed: finite(item.windSpeedMax), conditionCode: code, conditionLabel: labelCondition(code), scene: conditionWeatherScene(code) }
-  })
+      windSpeed: finite(item.windSpeedMax), conditionCode: code, conditionLabel: labelCondition(code), scene: conditionWeatherScene(code),
+      ...(night && night !== 'unknown' ? { nightCondition: night } : {}) }
+  }
+  const daily = upcomingDays.slice(0, 4).map(projectDay)
+  const seenDays = new Set<string>()
+  const extendedDaily: LiveWeatherDay[] = []
+  for (const item of upcomingDays) {
+    if (seenDays.has(item.date)) continue
+    seenDays.add(item.date)
+    extendedDaily.push(projectDay(item))
+    if (extendedDaily.length === 15) break
+  }
   const observation: LiveWeatherObservation = {
     locationName, temperature: current.temperature, apparentTemperature: finite(current.apparentTemperature),
     temperatureMax: finite(day?.temperatureMax), temperatureMin: finite(day?.temperatureMin),
@@ -212,7 +232,7 @@ export function weatherDisplayPayload(snapshot: WeatherSnapshot, locationName: s
     observedAt: currentWall ? current.time : null, localDate, localHour: hour, sunrise, sunset, visibility,
     humidity: finite(current.relativeHumidity), pressure: finite(current.pressure), uvIndex: finite(current.uvIndex),
     windSpeed, windDirection: direction, precipitation, units: { ...snapshot.units, visibility: 'm' }, provider: snapshot.provider,
-    hourly, daily,
+    hourly, daily, extendedDaily,
     alerts: snapshot.alerts.map(({ title, description, severityLabel, status, issuingAuthority, issuedAt, provider }) =>
       ({ title, description, severityLabel, status, issuingAuthority, issuedAt, provider })),
     shortTermPrecipitation: snapshot.shortTermPrecipitation,

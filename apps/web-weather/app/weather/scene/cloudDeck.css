@@ -1,0 +1,96 @@
+/* Two identical half-track tiles meet at their empty edges and wrap without a jump. */
+.wx-cloud-deck {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  --wx-bank-shadow: 32 52 69;
+  --wx-bank-body: 108 134 152;
+  --wx-bank-fringe: 166 187 197;
+}
+.wx-cloud-deck[data-wx-bank="wet"] {
+  --wx-bank-shadow: 23 40 57;
+  --wx-bank-body: 72 100 122;
+  --wx-bank-fringe: 145 164 179;
+}
+.wx-cloud-deck[data-wx-bank="warm"] {
+  --wx-bank-shadow: 75 52 44;
+  --wx-bank-body: 147 110 82;
+  --wx-bank-fringe: 205 166 119;
+  background: radial-gradient(ellipse at 50% 24%, transparent 30%, rgb(66 41 30 / .2) 100%);
+}
+.wx-bank-window {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 61%;
+  overflow: hidden;
+  opacity: var(--wx-bank-opacity);
+}
+.wx-bank-track {
+  position: absolute;
+  top: 0;
+  width: 200%;
+  height: 100%;
+  display: flex;
+}
+.wx-bank-track i {
+  flex: 0 0 50%;
+  display: block;
+  background:
+    radial-gradient(ellipse 40% 29% at 25% 3%, rgb(var(--wx-bank-shadow) / .87) 8%, transparent 100%),
+    radial-gradient(ellipse 34% 44% at 44% 19%, rgb(var(--wx-bank-body) / .91) 14%, transparent 100%),
+    radial-gradient(ellipse 39% 25% at 62% 7%, rgb(var(--wx-bank-shadow) / .72) 27%, transparent 100%),
+    radial-gradient(ellipse 44% 25% at 68% 32%, rgb(var(--wx-bank-fringe) / .37) 7%, transparent 100%),
+    radial-gradient(ellipse 25% 24% at 20% 42%, rgb(var(--wx-bank-body) / .74) 12%, transparent 100%),
+    radial-gradient(ellipse 29% 20% at 84% 24%, rgb(var(--wx-bank-body) / .76) 12%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, black 9%, black 91%, transparent 100%);
+}
+.wx-bank-track--far {
+  opacity: .67;
+  top: -9%;
+}
+.wx-bank-track--near {
+  top: 5%;
+}
+.wx-cloud-deck[data-wx-bank="warm"] .wx-bank-track i {
+  background:
+    radial-gradient(ellipse 25% 31% at 23% 29%, rgb(var(--wx-bank-body) / .8), transparent 100%),
+    radial-gradient(ellipse 26% 33% at 43% 14%, rgb(var(--wx-bank-fringe) / .8), transparent 100%),
+    radial-gradient(ellipse 33% 35% at 48% 39%, rgb(var(--wx-bank-shadow) / .81), transparent 100%),
+    radial-gradient(ellipse 29% 36% at 67% 19%, rgb(var(--wx-bank-body) / .77), transparent 100%),
+    radial-gradient(ellipse 24% 36% at 81% 43%, rgb(var(--wx-bank-fringe) / .58), transparent 100%);
+}
+.wx-celestial {
+  position: absolute;
+  top: 10%;
+  right: 13%;
+  width: clamp(3rem, 10vw, 8rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: var(--wx-light-opacity);
+  background: radial-gradient(circle, #fff5cf 0 18%, #ffe2a1 19%, rgb(255 215 147 / .35) 25%, transparent 69%);
+}
+.wx-cloud-deck[data-wx-solar="twilight"] .wx-celestial { top: 43%; right: 9%; }
+.wx-celestial[data-wx-light="moon"] {
+  background: radial-gradient(circle at 58% 37%, rgb(97 134 155 / .27) 0 5%, transparent 6%),
+    radial-gradient(circle at 41% 52%, rgb(97 134 155 / .32) 0 7%, transparent 8%),
+    radial-gradient(circle, #e4f1fa 0 22%, rgb(180 223 245 / .3) 24%, transparent 67%);
+}
+.wx-cloud-deck[data-wx-solar="night"]:has(.wx-celestial)::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 49%;
+  opacity: var(--wx-light-opacity);
+  background:
+    radial-gradient(circle at 11% 28%, #dce9f3 0 1px, transparent 2px),
+    radial-gradient(circle at 24% 18%, #dce9f3 0 .6px, transparent 1.8px),
+    radial-gradient(circle at 36% 48%, #dce9f3 0 .7px, transparent 1.6px),
+    radial-gradient(circle at 48% 23%, #dce9f3 0 1px, transparent 2px),
+    radial-gradient(circle at 58% 41%, #dce9f3 0 .6px, transparent 1.6px),
+    radial-gradient(circle at 74% 14%, #dce9f3 0 .6px, transparent 1.6px),
+    radial-gradient(circle at 91% 26%, #dce9f3 0 1px, transparent 2px);
+}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  .wx-cloud-deck { display: none; }
+}

@@ -67,7 +67,7 @@ const airQualityLabel = computed(() => {
 const bridgeState = computed(() => {
   const snapshot = acceptedSnapshot.value
   const payload = snapshot ? weatherDisplayPayload(snapshot, locationLabel.value, (code) =>
-    localizeWeatherCondition({ code, label: '', shortLabel: '' }, t)) : null
+    localizeWeatherCondition({ code, label: '', shortLabel: '' }, t), store.providerSnapshot) : null
   if (payload?.observation.advice) {
     payload.observation.advice = {
       ...payload.observation.advice,

@@ -4,13 +4,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { WeatherContext, type WeatherContextValue } from '../../../src/modules/weather/react/WeatherContext'
 import { DEFAULT_CONFIG, type WeatherConfig, type WeatherTransitionConfig, type WeatherType } from '../../../src/modules/weather/react/weatherTypes'
 import { DEFAULT_HOST_STATE, weatherEnvelope, type WeatherChildPayload, type WeatherHostPayload, type WeatherNav, type WeatherSearchOption } from '../../../src/modules/weather/react/weatherBridge'
-import { liveWeatherThermalTone } from '../../../src/modules/weather/react/liveWeatherState'
+import { activeWeatherVisual } from './weather/pageWeatherVisual'
 import { presetableWeather, sceneForecastConfig } from '../../../src/modules/weather/react/weatherModel'
-import { useSceneAudio } from '../../../src/modules/weather/react/useSceneAudio'
-import WeatherScene from '../../../src/modules/weather/react/scene/WeatherScene'
+import { useGestureWeatherAudio } from './weather/scene/useGestureWeatherAudio'
+import WeatherStage from './weather/scene/WeatherStage'
 import WeatherSettings from '../../../src/modules/weather/react/ui/WeatherSettings'
-import LiveWeatherDashboard from '../../../src/modules/weather/react/ui/LiveWeatherDashboard'
+import WeatherDashboard from './weather/ui/WeatherDashboard'
+import { HourlyOutlook, DailyOutlook } from './weather/ui/WeatherOutlook'
+import { WeatherAlerts, WeatherMetrics, WeatherAdvice } from './weather/ui/WeatherInsights'
+import WeatherTrend from './weather/ui/WeatherTrend'
 import { I18nProvider, useI18n } from '../../../src/modules/weather/react/ui/i18n'
+import './weather/sceneTokens.css'
 
 function hasHost() { return typeof window !== 'undefined' && window.parent !== window }
 function send(payload: WeatherChildPayload) {
@@ -46,6 +50,15 @@ export default function WeatherExperience() {
   const [immersive, setImmersiveState] = useState(false)
   const [autoPause, setAutoPauseState] = useState(false)
   const [paused, setPaused] = useState(false)
+  const [reduceMotion, setReduceMotion] = useState(false)
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setReduceMotion(media.matches)
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
 
   useEffect(() => {
     const now = new Date()
@@ -102,17 +115,17 @@ export default function WeatherExperience() {
     })
   }, [])
 
+  useEffect(() => { document.documentElement.lang = host.language === 'zh' ? 'zh-CN' : 'en' }, [host.language])
+
   const preview = mode === 'manual'
   const live = host.weatherData
   const isAuto = !preview && host.hasSelectedLocation
   const forecast = preview ? null : live
-  const hasScene = preview || Boolean(forecast)
   const weather = preview ? preset : forecast?.type ?? 'cloudy'
   const liveConfig = live ? sceneForecastConfig(live, host.localHour ?? 12) : null
   const config = preview ? manual : liveConfig ?? DEFAULT_CONFIG
-  const { soundEnabled, setSoundEnabled, playThunder } = useSceneAudio(weather, config, paused || !preview)
-  const sunProgress = forecast?.sunProgress ?? .5
-  const thermal = liveWeatherThermalTone(host.observation?.temperature, host.observation?.units.temperature)
+  const active = activeWeatherVisual(weather, config, forecast, host.observation, host.localHour, preview)
+  const { soundEnabled, setSoundEnabled, playThunder } = useGestureWeatherAudio(active?.visual ?? null, paused || reduceMotion, active?.wind ?? 0)
   function onPreview() {
     setPreset(live?.type ?? 'sunny')
     if (liveConfig) setManualConfig(liveConfig)
@@ -153,21 +166,31 @@ export default function WeatherExperience() {
 
   return <I18nProvider initialLanguage={host.language}>
     <WeatherContext.Provider value={context}>
-      {hasScene
-        ? <WeatherScene weather={weather} sunProgress={sunProgress} config={config} paused={paused} duration={duration} foregroundCanvas={foregroundCanvas} onLightningStrike={playThunder} />
+      <div className="wx-experience" data-wx-scene={active?.visual.scene ?? 'night-cloudy'}>
+      {active
+        ? <WeatherStage weather={weather} config={config} visual={active.visual} wind={active.wind} paused={paused} foregroundCanvas={foregroundCanvas} onLightningStrike={playThunder} />
         : <div className="lb-weather-neutral-sky" aria-hidden="true" data-qa="live-weather-neutral-scene" />}
-      {forecast && <div className="lb-weather-ambient" aria-hidden="true" data-qa="live-weather-ambient"
-        data-thermal={thermal} data-daypart={forecast.isDay ? 'day' : 'night'} data-scene={forecast.type} />}
       <main className="relative min-h-screen" data-qa="next-weather-page"
         data-weather-mode={preview ? 'preview' : 'live'} data-weather-status={host.status}>
-        <LiveWeatherDashboard foregroundCanvas={foregroundCanvas} observation={host.observation} status={host.status} refreshing={host.refreshing}
+        <WeatherDashboard foregroundCanvas={foregroundCanvas} observation={host.observation} status={host.status} refreshing={host.refreshing}
           stale={host.stale} airQuality={host.airQuality} updatedAt={host.lastUpdated}
           locationLabel={host.locationLabel} message={host.locationMessage} preview={preview}
           onPreview={onPreview} onBackToForecast={onBackToForecast} onChooseCity={() => navigate('cities')}
           onLocate={useCurrentLocation} onRefresh={() => send({ type: 'refresh' })}
-          onHome={() => navigate('home')} onLongRange={() => navigate('long-range')} />
+          onHome={() => navigate('home')} onLongRange={() => navigate('long-range')}
+          soundEnabled={soundEnabled} onToggleSound={() => setSoundEnabled(!soundEnabled)}>
+          {host.observation && <div className="grid min-w-0 gap-4">
+            <WeatherAlerts observation={host.observation} />
+            <DailyOutlook observation={host.observation} onLongRange={() => navigate('long-range')} />
+            <HourlyOutlook observation={host.observation} />
+            <WeatherTrend observation={host.observation} />
+            <WeatherMetrics observation={host.observation} />
+            <WeatherAdvice observation={host.observation} />
+          </div>}
+        </WeatherDashboard>
         {preview && <PreviewControls onExit={onBackToForecast} />}
       </main>
+      </div>
     </WeatherContext.Provider>
   </I18nProvider>
 }

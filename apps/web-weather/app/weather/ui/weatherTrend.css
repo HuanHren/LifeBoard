@@ -1,0 +1,13 @@
+.lb-weather-trend{display:grid;gap:.55rem;min-width:0;padding:1rem;border-radius:1rem;color:var(--live-text,#f5fbff);background:var(--live-panel,rgb(16 30 44 / 92%));border:1px solid var(--live-line,rgb(210 230 245 / 24%))}
+.lb-weather-trend h2{font-size:.95rem;font-weight:650;margin:0}
+.lb-weather-trend p,.lb-weather-trend-detail p{margin:.05rem 0;font-size:.85rem}
+.lb-weather-trend-bars{display:flex;align-items:end;gap:1px;min-width:0;height:3.2rem;border-block-end:1px solid currentColor}
+.lb-weather-trend-bars>i{min-width:0;flex:1;background:#56bfca;border-radius:2px 2px 0 0}
+.lb-weather-trend-bars>i[data-selected=true]{background:#d7fffb;outline:1px solid currentColor;z-index:1}
+.lb-weather-trend-detail{display:grid;gap:.8rem}
+.lb-weather-trend-detail .lb-weather-trend-bars{height:6rem}
+.lb-weather-trend-detail input{width:100%;accent-color:#4ec3ce}
+.lb-weather-trend-controls{display:flex;gap:.85rem;align-items:center}
+.lb-weather-trend button,.lb-weather-trend-detail button,.lb-weather-trend-detail select{min-height:44px;padding:.35rem .65rem;border:1px solid currentColor;border-radius:.6rem;color:inherit;background:transparent}
+.lb-weather-trend button:focus-visible,.lb-weather-trend-detail :focus-visible{outline:2px solid #8ef3f1;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.lb-weather-trend-detail [data-qa=live-weather-trend-play]{display:none}}

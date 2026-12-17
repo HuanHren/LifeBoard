@@ -1,0 +1,432 @@
+/* Scene-scoped tokens. sRGB fallbacks are gamut-clipped OKLCH conversions.
+ * Glass and hero layers are bounded against white clouds or lightning; apply
+ * hero protection only to the text region, not to the sky/canvas itself.
+ */
+[data-wx-scene="night-rain"] {
+  --wx-sky-1: rgb(12 33 50);
+  --wx-sky-2: rgb(24 51 71);
+  --wx-sky-3: rgb(8 23 38);
+  --wx-glass: rgb(19 38 53 / .56);
+  --wx-surface: rgb(18 35 50);
+  --wx-border: rgb(204 218 228 / .16);
+  --wx-text-primary: rgb(240 246 250);
+  --wx-text-secondary: rgb(197 211 222);
+  --wx-text-muted: rgb(163 180 192);
+  --wx-ui-line: rgb(197 211 222);
+  --wx-hero-shade: .81;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="night-haze"] {
+  --wx-sky-1: rgb(51 38 23);
+  --wx-sky-2: rgb(75 57 40);
+  --wx-sky-3: rgb(36 24 13);
+  --wx-glass: rgb(52 38 24 / .58);
+  --wx-surface: rgb(49 35 23);
+  --wx-border: rgb(231 220 208 / .16);
+  --wx-text-primary: rgb(249 244 239);
+  --wx-text-secondary: rgb(221 210 198);
+  --wx-text-muted: rgb(194 181 167);
+  --wx-ui-line: rgb(221 210 198);
+  --wx-hero-shade: .81;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="day-clear"] {
+  --wx-sky-1: rgb(10 97 160);
+  --wx-sky-2: rgb(50 130 177);
+  --wx-sky-3: rgb(90 156 183);
+  --wx-glass: rgb(4 40 67 / .56);
+  --wx-surface: rgb(9 43 69);
+  --wx-border: rgb(231 240 245 / .22);
+  --wx-text-primary: rgb(246 249 251);
+  --wx-text-secondary: rgb(217 227 234);
+  --wx-text-muted: rgb(192 205 213);
+  --wx-ui-line: rgb(217 227 234);
+  --wx-hero-shade: .82;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="twilight-dusk"] {
+  --wx-sky-1: rgb(34 48 89);
+  --wx-sky-2: rgb(144 67 63);
+  --wx-sky-3: rgb(181 107 58);
+  --wx-glass: rgb(34 32 61 / .56);
+  --wx-surface: rgb(34 32 59);
+  --wx-border: rgb(246 228 216 / .20);
+  --wx-text-primary: rgb(252 248 244);
+  --wx-text-secondary: rgb(229 216 208);
+  --wx-text-muted: rgb(202 186 177);
+  --wx-ui-line: rgb(229 216 208);
+  --wx-hero-shade: .82;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="night-clear"] {
+  --wx-sky-1: rgb(3 13 32);
+  --wx-sky-2: rgb(7 27 51);
+  --wx-sky-3: rgb(15 40 62);
+  --wx-glass: rgb(11 25 43 / .54);
+  --wx-surface: rgb(9 22 40);
+  --wx-border: rgb(205 217 230 / .15);
+  --wx-text-primary: rgb(241 246 250);
+  --wx-text-secondary: rgb(198 211 223);
+  --wx-text-muted: rgb(165 179 192);
+  --wx-ui-line: rgb(198 211 223);
+  --wx-hero-shade: .81;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="day-cloudy"] {
+  --wx-sky-1: rgb(66 92 109);
+  --wx-sky-2: rgb(96 121 134);
+  --wx-sky-3: rgb(120 141 150);
+  --wx-glass: rgb(25 46 59 / .54);
+  --wx-surface: rgb(28 49 61);
+  --wx-border: rgb(221 230 236 / .20);
+  --wx-text-primary: rgb(245 249 251);
+  --wx-text-secondary: rgb(210 221 227);
+  --wx-text-muted: rgb(182 195 203);
+  --wx-ui-line: rgb(210 221 227);
+  --wx-hero-shade: .82;
+  --wx-glass-shade: .66;
+}
+
+[data-wx-scene="night-cloudy"] {
+  --wx-sky-1: rgb(16 28 39);
+  --wx-sky-2: rgb(27 43 56);
+  --wx-sky-3: rgb(14 23 33);
+  --wx-glass: rgb(24 35 46 / .56);
+  --wx-surface: rgb(22 32 43);
+  --wx-border: rgb(208 217 225 / .15);
+  --wx-text-primary: rgb(242 246 249);
+  --wx-text-secondary: rgb(200 211 220);
+  --wx-text-muted: rgb(167 179 189);
+  --wx-ui-line: rgb(200 211 220);
+  --wx-hero-shade: .81;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="day-rain"] {
+  --wx-sky-1: rgb(43 70 88);
+  --wx-sky-2: rgb(64 95 114);
+  --wx-sky-3: rgb(87 115 130);
+  --wx-glass: rgb(16 41 57 / .54);
+  --wx-surface: rgb(20 44 58);
+  --wx-border: rgb(212 224 231 / .18);
+  --wx-text-primary: rgb(245 249 252);
+  --wx-text-secondary: rgb(205 218 226);
+  --wx-text-muted: rgb(177 192 202);
+  --wx-ui-line: rgb(205 218 226);
+  --wx-hero-shade: .81;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="thunderstorm"] {
+  --wx-sky-1: rgb(7 16 39);
+  --wx-sky-2: rgb(18 36 63);
+  --wx-sky-3: rgb(11 22 41);
+  --wx-glass: rgb(14 26 48 / .58);
+  --wx-surface: rgb(13 24 44);
+  --wx-border: rgb(198 210 228 / .18);
+  --wx-text-primary: rgb(246 249 253);
+  --wx-text-secondary: rgb(203 213 227);
+  --wx-text-muted: rgb(169 181 197);
+  --wx-ui-line: rgb(203 213 227);
+  --wx-hero-shade: .81;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="day-snow-icy"] {
+  --wx-sky-1: rgb(83 109 123);
+  --wx-sky-2: rgb(111 136 146);
+  --wx-sky-3: rgb(136 156 163);
+  --wx-glass: rgb(18 44 57 / .58);
+  --wx-surface: rgb(20 44 56);
+  --wx-border: rgb(231 240 245 / .24);
+  --wx-text-primary: rgb(245 249 251);
+  --wx-text-secondary: rgb(216 227 233);
+  --wx-text-muted: rgb(191 205 212);
+  --wx-ui-line: rgb(216 227 233);
+  --wx-hero-shade: .82;
+  --wx-glass-shade: .66;
+}
+
+[data-wx-scene="night-snow-icy"] {
+  --wx-sky-1: rgb(6 31 47);
+  --wx-sky-2: rgb(17 49 67);
+  --wx-sky-3: rgb(9 29 43);
+  --wx-glass: rgb(11 36 51 / .56);
+  --wx-surface: rgb(10 34 48);
+  --wx-border: rgb(210 225 234 / .18);
+  --wx-text-primary: rgb(245 249 252);
+  --wx-text-secondary: rgb(205 218 226);
+  --wx-text-muted: rgb(171 186 196);
+  --wx-ui-line: rgb(205 218 226);
+  --wx-hero-shade: .81;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="fog"] {
+  --wx-sky-1: rgb(83 96 102);
+  --wx-sky-2: rgb(114 124 128);
+  --wx-sky-3: rgb(136 145 148);
+  --wx-glass: rgb(33 46 51 / .56);
+  --wx-surface: rgb(34 45 50);
+  --wx-border: rgb(227 233 236 / .20);
+  --wx-text-primary: rgb(246 249 250);
+  --wx-text-secondary: rgb(212 220 224);
+  --wx-text-muted: rgb(185 195 199);
+  --wx-ui-line: rgb(212 220 224);
+  --wx-hero-shade: .82;
+  --wx-glass-shade: .66;
+}
+
+[data-wx-scene="day-haze-dust"] {
+  --wx-sky-1: rgb(108 83 51);
+  --wx-sky-2: rgb(140 106 69);
+  --wx-sky-3: rgb(160 127 96);
+  --wx-glass: rgb(57 36 12 / .56);
+  --wx-surface: rgb(56 36 15);
+  --wx-border: rgb(237 227 214 / .18);
+  --wx-text-primary: rgb(251 248 244);
+  --wx-text-secondary: rgb(226 217 206);
+  --wx-text-muted: rgb(202 191 178);
+  --wx-ui-line: rgb(226 217 206);
+  --wx-hero-shade: .82;
+  --wx-glass-shade: .63;
+}
+
+[data-wx-scene="light-sheet"] {
+  --wx-glass: rgb(246 249 251 / .94);
+  --wx-surface: rgb(246 249 251);
+  --wx-border: rgb(209 216 223 / .90);
+  --wx-text-primary: rgb(16 23 30);
+  --wx-text-secondary: rgb(68 78 88);
+  --wx-text-muted: rgb(91 101 109);
+  --wx-ui-line: rgb(68 78 88);
+  --wx-hero-background: var(--wx-surface);
+  --wx-sky-gradient: none;
+  --wx-glass-shade: 0;
+}
+
+/* Keep the supplied OKLCH values; readability is handled by the local layers. */
+@supports (color: oklch(.5 .05 240)) {
+  [data-wx-scene="night-rain"] {
+    --wx-sky-1: oklch(.24 .042 245);
+    --wx-sky-2: oklch(.31 .048 242);
+    --wx-sky-3: oklch(.20 .036 248);
+    --wx-glass: oklch(.26 .038 244 / .56);
+    --wx-surface: oklch(.25 .036 244);
+    --wx-border: oklch(.88 .020 240 / .16);
+    --wx-text-primary: oklch(.97 .008 240);
+    --wx-text-secondary: oklch(.86 .022 240);
+    --wx-text-muted: oklch(.76 .026 240);
+  }
+
+  [data-wx-scene="night-haze"] {
+    --wx-sky-1: oklch(.28 .032 68);
+    --wx-sky-2: oklch(.36 .038 64);
+    --wx-sky-3: oklch(.22 .028 62);
+    --wx-glass: oklch(.28 .032 65 / .58);
+    --wx-surface: oklch(.27 .030 65);
+    --wx-border: oklch(.90 .020 72 / .16);
+    --wx-text-primary: oklch(.97 .008 72);
+    --wx-text-secondary: oklch(.87 .020 72);
+    --wx-text-muted: oklch(.78 .024 70);
+  }
+
+  [data-wx-scene="day-clear"] {
+    --wx-sky-1: oklch(.48 .125 248);
+    --wx-sky-2: oklch(.58 .105 238);
+    --wx-sky-3: oklch(.66 .078 226);
+    --wx-glass: oklch(.27 .064 246 / .56);
+    --wx-surface: oklch(.28 .062 246);
+    --wx-border: oklch(.95 .012 235 / .22);
+    --wx-text-primary: oklch(.98 .005 240);
+    --wx-text-secondary: oklch(.91 .014 238);
+    --wx-text-muted: oklch(.84 .018 236);
+  }
+
+  [data-wx-scene="twilight-dusk"] {
+    --wx-sky-1: oklch(.32 .075 268);
+    --wx-sky-2: oklch(.48 .105 25);
+    --wx-sky-3: oklch(.60 .115 52);
+    --wx-glass: oklch(.26 .055 285 / .56);
+    --wx-surface: oklch(.26 .050 285);
+    --wx-border: oklch(.93 .025 55 / .20);
+    --wx-text-primary: oklch(.98 .006 60);
+    --wx-text-secondary: oklch(.89 .018 55);
+    --wx-text-muted: oklch(.80 .022 50);
+  }
+
+  [data-wx-scene="night-clear"] {
+    --wx-sky-1: oklch(.16 .045 260);
+    --wx-sky-2: oklch(.22 .055 255);
+    --wx-sky-3: oklch(.27 .052 248);
+    --wx-glass: oklch(.21 .042 256 / .54);
+    --wx-surface: oklch(.20 .040 256);
+    --wx-border: oklch(.88 .022 248 / .15);
+    --wx-text-primary: oklch(.97 .008 250);
+    --wx-text-secondary: oklch(.86 .022 248);
+    --wx-text-muted: oklch(.76 .025 246);
+  }
+
+  [data-wx-scene="day-cloudy"] {
+    --wx-sky-1: oklch(.46 .042 238);
+    --wx-sky-2: oklch(.56 .036 232);
+    --wx-sky-3: oklch(.63 .028 226);
+    --wx-glass: oklch(.29 .036 236 / .54);
+    --wx-surface: oklch(.30 .034 236);
+    --wx-border: oklch(.92 .012 235 / .20);
+    --wx-text-primary: oklch(.98 .005 235);
+    --wx-text-secondary: oklch(.89 .015 235);
+    --wx-text-muted: oklch(.81 .018 235);
+  }
+
+  [data-wx-scene="night-cloudy"] {
+    --wx-sky-1: oklch(.22 .028 250);
+    --wx-sky-2: oklch(.28 .032 246);
+    --wx-sky-3: oklch(.20 .024 252);
+    --wx-glass: oklch(.25 .026 248 / .56);
+    --wx-surface: oklch(.24 .025 248);
+    --wx-border: oklch(.88 .015 245 / .15);
+    --wx-text-primary: oklch(.97 .006 245);
+    --wx-text-secondary: oklch(.86 .018 245);
+    --wx-text-muted: oklch(.76 .020 245);
+  }
+
+  [data-wx-scene="day-rain"] {
+    --wx-sky-1: oklch(.38 .045 240);
+    --wx-sky-2: oklch(.47 .048 236);
+    --wx-sky-3: oklch(.54 .040 232);
+    --wx-glass: oklch(.27 .042 238 / .54);
+    --wx-surface: oklch(.28 .040 238);
+    --wx-border: oklch(.90 .016 236 / .18);
+    --wx-text-primary: oklch(.98 .006 238);
+    --wx-text-secondary: oklch(.88 .018 236);
+    --wx-text-muted: oklch(.80 .022 236);
+  }
+
+  [data-wx-scene="thunderstorm"] {
+    --wx-sky-1: oklch(.18 .048 265);
+    --wx-sky-2: oklch(.26 .056 258);
+    --wx-sky-3: oklch(.20 .042 262);
+    --wx-glass: oklch(.22 .046 262 / .58);
+    --wx-surface: oklch(.21 .044 262);
+    --wx-border: oklch(.86 .028 258 / .18);
+    --wx-text-primary: oklch(.98 .006 255);
+    --wx-text-secondary: oklch(.87 .022 255);
+    --wx-text-muted: oklch(.77 .026 255);
+  }
+
+  [data-wx-scene="day-snow-icy"] {
+    --wx-sky-1: oklch(.52 .038 232);
+    --wx-sky-2: oklch(.61 .032 226);
+    --wx-sky-3: oklch(.68 .025 220);
+    --wx-glass: oklch(.28 .040 232 / .58);
+    --wx-surface: oklch(.28 .038 232);
+    --wx-border: oklch(.95 .012 228 / .24);
+    --wx-text-primary: oklch(.98 .005 230);
+    --wx-text-secondary: oklch(.91 .014 230);
+    --wx-text-muted: oklch(.84 .018 230);
+  }
+
+  [data-wx-scene="night-snow-icy"] {
+    --wx-sky-1: oklch(.23 .044 240);
+    --wx-sky-2: oklch(.30 .050 236);
+    --wx-sky-3: oklch(.22 .038 242);
+    --wx-glass: oklch(.25 .042 238 / .56);
+    --wx-surface: oklch(.24 .040 238);
+    --wx-border: oklch(.90 .020 235 / .18);
+    --wx-text-primary: oklch(.98 .006 235);
+    --wx-text-secondary: oklch(.88 .018 235);
+    --wx-text-muted: oklch(.78 .022 235);
+  }
+
+  [data-wx-scene="fog"] {
+    --wx-sky-1: oklch(.48 .018 228);
+    --wx-sky-2: oklch(.58 .014 224);
+    --wx-sky-3: oklch(.65 .012 220);
+    --wx-glass: oklch(.29 .020 226 / .56);
+    --wx-surface: oklch(.29 .018 226);
+    --wx-border: oklch(.93 .008 225 / .20);
+    --wx-text-primary: oklch(.98 .004 225);
+    --wx-text-secondary: oklch(.89 .010 225);
+    --wx-text-muted: oklch(.81 .012 225);
+  }
+
+  [data-wx-scene="day-haze-dust"] {
+    --wx-sky-1: oklch(.46 .058 72);
+    --wx-sky-2: oklch(.55 .068 68);
+    --wx-sky-3: oklch(.62 .060 64);
+    --wx-glass: oklch(.28 .048 66 / .56);
+    --wx-surface: oklch(.28 .045 66);
+    --wx-border: oklch(.92 .020 72 / .18);
+    --wx-text-primary: oklch(.98 .006 75);
+    --wx-text-secondary: oklch(.89 .018 74);
+    --wx-text-muted: oklch(.81 .022 72);
+  }
+
+  [data-wx-scene="light-sheet"] {
+    --wx-glass: oklch(.98 .004 240 / .94);
+    --wx-surface: oklch(.98 .004 240);
+    --wx-border: oklch(.88 .012 245 / .90);
+    --wx-text-primary: oklch(.20 .018 248);
+    --wx-text-secondary: oklch(.42 .020 246);
+    --wx-text-muted: oklch(.50 .018 245);
+  }
+}
+
+[data-wx-scene] {
+  color: var(--wx-text-primary);
+  --wx-glass-underlay: rgb(0 0 0 / var(--wx-glass-shade));
+  --wx-glass-background: linear-gradient(var(--wx-glass), var(--wx-glass)),
+    linear-gradient(var(--wx-glass-underlay), var(--wx-glass-underlay));
+}
+[data-wx-scene]:not([data-wx-scene="light-sheet"]) {
+  --wx-sky-gradient: linear-gradient(165deg, var(--wx-sky-1), var(--wx-sky-2) 52%, var(--wx-sky-3));
+  --wx-hero-background: radial-gradient(ellipse at 25% 35%, rgb(0 0 0 / .16), transparent 75%),
+    linear-gradient(rgb(0 0 0 / var(--wx-hero-shade)), rgb(0 0 0 / var(--wx-hero-shade)));
+}
+
+:where([data-wx-scene]).wx-scene-backdrop,
+:where([data-wx-scene]) .wx-scene-backdrop { background-image: var(--wx-sky-gradient); }
+
+:where([data-wx-scene]).wx-hero-protect,
+:where([data-wx-scene]) .wx-hero-protect { background: var(--wx-hero-background); }
+
+:where([data-wx-scene]).wx-surface,
+:where([data-wx-scene]) .wx-surface { background: var(--wx-surface); }
+
+:where([data-wx-scene]).wx-glass,
+:where([data-wx-scene]) .wx-glass {
+  background: var(--wx-glass-background);
+  border-color: var(--wx-border);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+:where([data-wx-scene].wx-glass, [data-wx-scene] .wx-glass) .wx-glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:where([data-wx-scene]).wx-ui-outline,
+:where([data-wx-scene]) .wx-ui-outline { border-color: var(--wx-ui-line); }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :where([data-wx-scene]).wx-glass,
+  :where([data-wx-scene]) .wx-glass { background: var(--wx-surface); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :where([data-wx-scene]).wx-hero-protect,
+  :where([data-wx-scene]) .wx-hero-protect,
+  :where([data-wx-scene]).wx-glass,
+  :where([data-wx-scene]) .wx-glass {
+    background: var(--wx-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

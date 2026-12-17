@@ -1,0 +1,36 @@
+.wx-outlook{min-inline-size:0;overflow:hidden;padding:16px;border:1px solid var(--wx-border);border-radius:17px;display:grid;gap:12px}
+.wx-outlook__header,.wx-outlook__actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.wx-outlook__header h2{font-size:1rem;margin:0;font-weight:700}
+.wx-outlook__stepper{display:flex;gap:6px}
+.wx-outlook button{min-block-size:44px;border-radius:12px}
+.wx-outlook__stepper button{min-inline-size:44px;border:1px solid currentColor;font-size:1.1rem}
+.wx-outlook :is(button,[tabindex]):focus-visible,.wx-outlook__sheet-track:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.wx-outlook__track,.wx-outlook__sheet-track{overflow-x:auto;overscroll-behavior-inline:contain;max-inline-size:100%;scrollbar-width:thin}
+.wx-outlook__track{cursor:grab;user-select:none;touch-action:pan-x pan-y}
+.wx-outlook__track:active{cursor:grabbing}
+.wx-outlook__ribbon{position:relative}
+.wx-outlook__hours,.wx-outlook__daily,.wx-outlook__sheet-days{margin:0;padding:0;list-style:none}
+.wx-outlook__hours{display:flex}
+.wx-outlook__hours>li,.wx-outlook__sheet-days>li{flex:none;display:grid;justify-items:center;gap:4px;text-align:center;font-size:.75rem;padding:4px 2px}
+.wx-outlook__hours>li{width:72px;grid-template-rows:18px 15px 23px 22px 44px minmax(17px,auto) minmax(17px,auto)}
+.wx-outlook__date{font-size:.68rem}
+.wx-outlook__day-edge{border-inline-start:1px dotted currentColor}
+.wx-outlook__glyph{font-size:1.12rem}
+.wx-outlook__hour-line{pointer-events:none;position:absolute;left:0;top:86px;width:100%;height:44px;overflow:visible}
+.wx-outlook__hour-line polyline{fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
+.wx-outlook__daily>li{display:grid;grid-template-columns:minmax(58px,1.05fr) 20px 36px 32px minmax(22px,1.5fr) 32px;align-items:center;gap:5px;font-size:.79rem;min-block-size:44px;border-block-start:1px solid color-mix(in srgb,currentColor 24%,transparent)}
+.wx-outlook__daily>li :is(span,b):nth-last-child(-n+3){text-align:center}
+.wx-outlook__range{position:relative;height:5px;overflow:hidden;border-radius:1rem;background:color-mix(in srgb,currentColor 25%,transparent)}
+.wx-outlook__range i{position:absolute;height:100%;border-radius:inherit;background:linear-gradient(90deg,#75b8fb,#f7c77c)}
+.wx-outlook__actions{flex-wrap:wrap}
+.wx-outlook__actions button{display:flex;flex:1 1 140px;justify-content:space-between;align-items:center;padding:8px 12px;font-size:.83rem;text-align:start;border:1px solid currentColor;color:inherit}
+.wx-outlook__sheet-button{font-weight:700}
+.wx-outlook__legend{display:flex;gap:12px;flex-wrap:wrap;font-weight:700;font-size:.82rem}
+.wx-outlook__legend span:first-child{color:#8a340b}
+.wx-outlook__legend span:last-child{color:#14558a}
+.wx-outlook__daily-curve{display:block;width:100%;height:100px}
+.wx-outlook__daily-curve path{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.wx-outlook__curve-high{stroke:#a34313}.wx-outlook__curve-low{stroke:#1969a8}
+.wx-outlook__sheet-days{display:flex}
+.wx-outlook__sheet-days>li{width:68px;align-content:start}
+@media(max-width:420px){.wx-outlook{padding:12px}.wx-outlook__daily>li{grid-template-columns:minmax(52px,1.05fr) 18px 31px 27px minmax(20px,1.5fr) 29px;gap:3px}}
