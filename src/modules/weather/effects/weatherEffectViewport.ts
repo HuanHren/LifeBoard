@@ -24,7 +24,7 @@ export function resolveEffectViewport(
   return { left, top, width, height, offsetX: left - region.left - borderLeft, offsetY: top - region.top - borderTop }
 }
 
-/** A cropped card below the top of the window must not gain a fabricated roof. */
+/** Filter by viewport overlap but retain the true signed slab, never a fabricated crop face. */
 export function intersectEffectCards(
   viewport: Pick<WeatherEffectViewport, 'left' | 'top' | 'width' | 'height'>,
   cards: readonly Bounds[],
@@ -33,11 +33,11 @@ export function intersectEffectCards(
   const bottom = viewport.top + viewport.height
   return cards.flatMap((card) => {
     if (card.bottom <= viewport.top || card.top >= bottom) return []
-    const left = Math.max(card.left, viewport.left)
-    const width = Math.min(card.right, right) - left
-    const height = Math.min(card.bottom, bottom) - card.top
-    if (width < 2 || height < 2) return []
-    return [{ x: left - viewport.left, y: card.top - viewport.top, width, height }]
+    const overlapWidth = Math.min(card.right, right) - Math.max(card.left, viewport.left)
+    const overlapHeight = Math.min(card.bottom, bottom) - Math.max(card.top, viewport.top)
+    if (!(overlapWidth >= 2 && overlapHeight >= 2)) return []
+    return [{ x: card.left - viewport.left, y: card.top - viewport.top,
+      width: card.right - card.left, height: card.bottom - card.top }]
   })
 }
 

@@ -17,7 +17,7 @@ withDefaults(defineProps<Props>(), {
   <div
     class="min-w-0 rounded-[var(--radius-md)] border border-[var(--color-border-soft)] bg-[var(--color-surface-raised)] p-2.5 sm:p-4"
   >
-    <dt class="truncate text-caption text-[var(--color-text-secondary)]">
+    <dt class="break-words text-caption text-[var(--color-text-secondary)]">
       {{ label }}
     </dt>
     <dd class="mt-1.5 sm:mt-2">
@@ -27,7 +27,7 @@ withDefaults(defineProps<Props>(), {
         {{ value }}
       </p>
       <p
-        class="mt-1 line-clamp-2 text-caption leading-4 text-pretty sm:line-clamp-none sm:leading-5"
+        class="mt-1 text-caption leading-4 text-pretty sm:leading-5"
         :class="
           tone === 'caution'
             ? 'text-[var(--color-danger)]'

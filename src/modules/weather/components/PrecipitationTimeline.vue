@@ -21,17 +21,12 @@ const firstDayItems = computed(() => props.items.slice(0, 24))
 const summary = computed(() => summarizeHourlyPrecipitation(firstDayItems.value, t))
 const usableItems = computed(() => firstDayItems.value.filter(
   (item) =>
-    typeof item.precipitationProbability === 'number' &&
-    typeof item.precipitation === 'number',
+    Number.isFinite(item.precipitationProbability) || Number.isFinite(item.precipitation),
 ))
 const hasUsableData = computed(() => usableItems.value.length > 0)
 
 function barWidth(item: HourlyForecastItem) {
-  const probability = item.precipitationProbability ?? 0
-  const amount = item.precipitation ?? 0
-  const probabilityWidth = Math.max(6, Math.min(100, probability))
-  const amountWidth = Math.max(8, Math.min(100, amount * 18))
-  return `${Math.max(probabilityWidth, amountWidth)}%`
+  return `${Math.max(0, Math.min(100, item.precipitationProbability ?? 0))}%`
 }
 </script>
 
@@ -50,7 +45,8 @@ function barWidth(item: HourlyForecastItem) {
     </div>
 
     <div
-      class="mt-4 min-w-0 max-w-full rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-4"
+      class="mt-4 min-w-0 max-w-full rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-3 sm:p-4"
+      data-weather-collider="precipitation-timeline"
     >
       <p class="text-sm font-medium text-pretty text-[var(--color-text-primary)]">
         {{ summary }}
@@ -65,7 +61,7 @@ function barWidth(item: HourlyForecastItem) {
       >
         <ol class="flex w-max gap-2">
           <li
-            v-for="(item, index) in usableItems"
+            v-for="item in usableItems"
             :key="item.time"
             class="w-24 shrink-0 rounded-[var(--radius-md)] border border-[var(--color-border-soft)] bg-[var(--color-surface-raised)] px-3 py-3 sm:w-28"
           >
@@ -73,9 +69,10 @@ function barWidth(item: HourlyForecastItem) {
               :datetime="item.time"
               class="block text-sm font-semibold tabular-nums text-[var(--color-text-primary)]"
             >
-              {{ index === 0 ? t('weather.hourly.now') : formatHour(item.time, locale) }}
+              {{ item.time === firstDayItems[0]?.time ? t('weather.hourly.now') : formatHour(item.time, locale) }}
             </time>
             <div
+              v-if="item.precipitationProbability !== null"
               class="mt-3 h-2 overflow-hidden rounded-[var(--radius-pill)] bg-[var(--color-border-soft)]"
               aria-hidden="true"
             >

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createWeatherEffectSimulation, findCardTopCollision, type EffectCollider } from '../../src/modules/weather/effects/weatherEffectSimulation'
+import { createWeatherEffectSimulation, findCardCollision, findCardTopCollision, type EffectCollider } from '../../src/modules/weather/effects/weatherEffectSimulation'
 import type { NormalizedWeatherEffect, WeatherEffectsConfig } from '../../src/modules/weather/effects/weatherEffectTypes'
 
 const cards: EffectCollider[] = [
@@ -29,6 +29,30 @@ describe('swept weather collision', () => {
     expect(findCardTopCollision(-300, 20, -200, 300, cards)).toBeNull()
     expect(findCardTopCollision(80, 180, 90, 50, cards)).toBeNull()
     expect(findCardTopCollision(80, 150, 90, 270, cards)).toBeNull()
+  })
+})
+
+describe('swept radius-aware card slabs', () => {
+  const card = { id: 'slab', x: 50, y: 100, width: 200, height: 90 }
+
+  it('finds real sides, bottom and top through high-speed sweeps', () => {
+    const left = findCardCollision(-80, 135, 300, 135, 4, [card])
+    expect(left).toMatchObject({ cardId: 'slab', side: 'left', x: 50, y: 135, centerX: 46, normalX: -1, normalY: 0 })
+    expect(findCardCollision(340, 170, 150, 170, 9, [card])).toMatchObject({ side: 'right', x: 250, centerX: 259, normalX: 1 })
+    expect(findCardCollision(200, 380, 200, 20, 3, [card])).toMatchObject({ side: 'bottom', y: 190, centerY: 193, normalY: 1 })
+    expect(findCardCollision(200, -100, 200, 450, 6, [card])).toMatchObject({ side: 'top', y: 100, centerY: 94, normalY: -1 })
+  })
+
+  it('includes rounded radius contacts without treating the expanded corner square as a fake face', () => {
+    expect(findCardCollision(25, 95, 100, 95, 6, [card])).toMatchObject({ side: 'corner', x: 50, y: 100 })
+    expect(findCardCollision(25, 92, 43, 92, 9, [card])).toBeNull()
+    expect(findCardCollision(46, 135, 12, 140, 4, [card])).toBeNull()
+    expect(findCardCollision(105, 125, 12, 125, 4, [card])).toBeNull()
+  })
+
+  it('picks the earliest real contact instead of an apparently nearer later top', () => {
+    const nearer = { id: 'near', x: 34, y: 80, width: 16, height: 30 }
+    expect(findCardCollision(-6, 56, 156, 170, 4, [card, nearer])?.cardId).toBe('near')
   })
 })
 
@@ -201,7 +225,7 @@ describe('weather effect state', () => {
     for (let i = 0; i < 480; i++) {
       sim.step(1 / 120)
       if (sim.state.particles.some((particle) => particle.kind === 'hail' &&
-          particle.phase === 'bouncing' && particle.vy < 0 && Math.abs(particle.y - 119.8) < 0.001)) bounced = true
+          particle.phase === 'bouncing' && particle.vy < 0 && Math.abs(particle.y - (119.8 - particle.radius)) < 0.001)) bounced = true
     }
     expect(bounced).toBe(true)
     expect(sim.state.hailstones.some((hail) => hail.cardId === roof.id && hail.y === roof.y)).toBe(true)
@@ -226,6 +250,11 @@ describe('weather effect state', () => {
     expect(sim.state.fog).toBeGreaterThan(0.65)
     expect(sim.state.lightningCount).toBe(0)
     expect(sim.state.visualSeed).toBe(859)
+    const gusts = { ...controls, hailRate: 0, rainRate: 0.3, windSpeed: 0.9, windDirection: 270 }
+    sim.setWeather({ ...weather('rain'), windSpeed: 27, windDirection: 270, appearance: gusts })
+    simulate(sim, 8)
+    expect(sim.state.particles.some((particle) => particle.kind === 'rain')).toBe(true)
+    expect(sim.state.particles.some((particle) => particle.kind === 'wind')).toBe(true)
   })
 
   it('uses visibility to modulate configured fog and dust without spawning other effects', () => {
@@ -275,9 +304,72 @@ describe('weather effect state', () => {
     expect(seen.length).toBeGreaterThan(1)
     sim.setWeather(weather('clear', 0))
     simulate(sim, 6)
-    expect(sim.state.fractures).toHaveLength(0)
+    expect(sim.state.fractures.some((item) => item.alpha > 0.15)).toBe(true)
     expect(sim.state.strikes).toHaveLength(0)
+    simulate(sim, 24)
+    expect(sim.state.fractures).toHaveLength(0)
     expect(sim.state.lightningCount).toBe(last)
+  })
+
+  it('builds irregular roof and ground snow, remembers cold cards offscreen, then melts into liquid', () => {
+    const sim = create(1842)
+    const roof = { id: 'snow-roof', x: 58, y: 145, width: 245, height: 130 }
+    sim.resize(480, 550, [roof])
+    sim.setWeather(weather('snow'))
+    simulate(sim, 26)
+    const snowHere = sim.state.snowPacks.find((pack) => pack.cardId === roof.id)!
+    const ground = sim.state.snowPacks.find((pack) => pack.cardId === null)!
+    expect(snowHere.y).toBe(roof.y)
+    expect(Math.max(...snowHere.heights)).toBeGreaterThan(3)
+    expect(Math.max(...ground.heights) - Math.min(...ground.heights)).toBeGreaterThan(2)
+    expect(sim.state.snowLevel).toBeGreaterThan(0)
+    const weatherControls: WeatherEffectsConfig = {
+      weatherType: 'clear', cloudCover: 0, cloudDensity: 0, rainRate: 0, snowRate: 0, hailRate: 0,
+      windSpeed: 0, windDirection: 0, fogDensity: 0, dustRate: 0, thunderProbability: 0,
+      visibility: 1, temperature: -8, isNight: false,
+    }
+    sim.setWeather({ ...weather('clear', 0), appearance: weatherControls })
+    sim.resize(480, 550, [])
+    simulate(sim, 20)
+    expect(sim.state.snowPacks.every((pack) => pack.cardId === null)).toBe(true)
+    expect(sim.state.waterLevel).toBe(0)
+    sim.resize(480, 550, [{ ...roof, y: 280 }])
+    const returned = sim.state.snowPacks.find((pack) => pack.cardId === roof.id)!
+    expect(returned.y).toBe(280)
+    expect(returned.heights).toEqual(snowHere.heights)
+    sim.setWeather({ ...weather('clear', 0), appearance: { ...weatherControls, temperature: 22 } })
+    simulate(sim, 4)
+    expect(sim.state.waterLevel).toBeGreaterThan(0)
+    simulate(sim, 22)
+    expect(sim.state.snowPacks).toHaveLength(0)
+    expect(sim.state.snowLevel).toBe(0)
+  })
+
+  it('keeps a bolt in its world frame while fracture paths track their card for a slower heal', () => {
+    const sim = create(3)
+    const roof = { id: 'only-roof', x: 40, y: 140, width: 240, height: 180 }
+    sim.resize(500, 550, [roof])
+    sim.setWeather(weather('thunderstorm'))
+    for (let i = 0; i < 400 && !sim.state.lightningCount; i++) sim.step(1 / 60)
+    expect(sim.state.lightningCount).toBe(1)
+    const bolt = structuredClone(sim.state.strikes[0]!)
+    const crack = structuredClone(sim.state.fractures[0]!)
+    expect(bolt.x).toBeCloseTo(crack.x)
+    expect(bolt.y).toBeCloseTo(crack.y)
+    sim.resize(500, 550, [{ ...roof, x: 80, y: 205 }])
+    expect(sim.state.strikes[0]!.paths).toEqual(bolt.paths)
+    expect(sim.state.fractures[0]!.x).toBeCloseTo(crack.x + 40)
+    expect(sim.state.fractures[0]!.y).toBeCloseTo(crack.y + 65)
+    sim.setWeather(weather('clear', 0))
+    sim.resize(500, 550, [])
+    simulate(sim, 6)
+    expect(sim.state.strikes).toHaveLength(0)
+    expect(sim.state.fractures).toHaveLength(0)
+    sim.resize(500, 550, [roof])
+    expect(sim.state.fractures[0]?.id).toBe(crack.id)
+    expect(sim.state.fractures[0]?.alpha).toBeGreaterThan(0.35)
+    simulate(sim, 20)
+    expect(sim.state.fractures).toHaveLength(0)
   })
 
   it('limits repeated stress and large time deltas, suppressing lightning when reduced motion is requested', () => {

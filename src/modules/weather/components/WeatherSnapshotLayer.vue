@@ -180,7 +180,7 @@ const effectiveLighting = computed(
 
     <div class="weather-snapshot-layer__content relative z-10">
       <div class="weather-snapshot-layer__item">
-        <div class="min-w-0 pr-14 sm:pr-28">
+        <div class="min-w-0 pe-16 sm:pe-32">
           <p class="text-caption text-[var(--weather-hero-muted)]">
             {{ t('weather.hero.locationLabel') }}
           </p>

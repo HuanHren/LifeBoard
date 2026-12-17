@@ -1,3 +1,21 @@
+<script lang="ts">
+import type { WeatherEffectsConfig as LabSavedConfig } from './weatherEffectTypes'
+
+type LabMode = 'forecast' | 'preview'
+type LabQuality = 'auto' | 'low' | 'medium' | 'high' | 'off'
+interface LabMemory {
+  mode: LabMode
+  scenario: string
+  intensity: number
+  overrides: Partial<LabSavedConfig>
+  quality: LabQuality
+}
+
+// This document's lifetime only. Never retain location, forecast, audio authorization,
+// ongoing accumulated material, or any browser storage changes across route navigation.
+let labMemory: LabMemory | undefined
+</script>
+
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from '@/i18n/useI18n'
@@ -8,11 +26,12 @@ import { weatherEffectFromForecast, makeWeatherEffectPreset, withWeatherEffectsC
 import { WEATHER_EFFECT_TYPES, type WeatherEffectType, type WeatherEffectsConfig } from './weatherEffectTypes'
 import { intersectEffectCards, resolveEffectBackingScale, resolveEffectViewport } from './weatherEffectViewport'
 import { useWeatherEffectAudio } from './useWeatherThunderAudio'
+import { hasWeatherEffectMotion } from './weatherEffectLifecycle'
 
 const props = withDefaults(defineProps<{ forecast: WeatherSnapshot | null; active?: boolean }>(), { active: true })
 const emit = defineEmits<{ skyTone: [tone: 'day' | 'night' | 'storm'] }>()
 const { t } = useI18n()
-const mode = shallowRef<'forecast' | 'preview'>('forecast')
+const mode = shallowRef<LabMode>(labMemory?.mode ?? 'forecast')
 const previewPresets = {
   'few-clouds': { type: 'partly-cloudy', intensity: 23, appearance: { cloudCover: 0.23, cloudDensity: 0.24, windSpeed: 0.09 } },
   cloudy: { type: 'partly-cloudy', intensity: 55, appearance: { cloudCover: 0.72, cloudDensity: 0.62, windSpeed: 0.2 } },
@@ -28,15 +47,15 @@ type NamedPreviewPreset = keyof typeof previewPresets
 type PreviewScenario = WeatherEffectType | 'clear-night' | NamedPreviewPreset
 const scenarios = ['clear', 'clear-night', ...WEATHER_EFFECT_TYPES.filter(type => type !== 'clear'),
   ...Object.keys(previewPresets) as NamedPreviewPreset[]] as const
-const scenario = shallowRef<PreviewScenario>('rain')
+const scenario = shallowRef<PreviewScenario>(scenarios.find((item) => item === labMemory?.scenario) ?? 'rain')
 function isNamedPreviewPreset(value: PreviewScenario): value is NamedPreviewPreset {
   return Object.hasOwn(previewPresets, value)
 }
-const previewOverrides = shallowRef<Partial<WeatherEffectsConfig>>({})
+const previewOverrides = shallowRef<Partial<WeatherEffectsConfig>>({ ...labMemory?.overrides })
 const scalarControls = ['cloudCover', 'cloudDensity', 'rainRate', 'snowRate', 'hailRate', 'windSpeed', 'windDirection',
   'fogDensity', 'dustRate', 'thunderProbability', 'visibility', 'temperature'] as const
-const intensity = shallowRef(65)
-const quality = shallowRef<'auto' | 'low' | 'medium' | 'high' | 'off'>('auto')
+const intensity = shallowRef(labMemory?.intensity ?? 65)
+const quality = shallowRef<LabQuality>(labMemory?.quality ?? 'auto')
 const canvasUnavailable = shallowRef(false)
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const drainButton = useTemplateRef<HTMLButtonElement>('drainButton')
@@ -131,6 +150,7 @@ let measured = false
 let geometryDirty = true
 let colliderListDirty = true
 let geometryKey = ''
+let geometryStamp = ''
 let scenarioDirty = true
 let transitionTail = 0
 let frameCount = 0
@@ -167,33 +187,49 @@ function refreshColliders() {
   }
 }
 
-function measure() {
+function readGeometry(regionElement: HTMLElement) {
+  const rect = regionElement.getBoundingClientRect()
+  const left = viewport?.offsetLeft ?? 0
+  const top = viewport?.offsetTop ?? 0
+  const width = viewport?.width ?? document.documentElement.clientWidth
+  const height = viewport?.height ?? document.documentElement.clientHeight
+  const visualBounds = { left, top, right: left + width, bottom: top + height }
+  // A browser can commit scrolling, zoom, or a layout move before its corresponding observer/event.
+  // This inexpensive stamp reads one rect up front; measure all colliders only when needed.
+  const stamp = [window.scrollX, window.scrollY, left, top, width, height, window.devicePixelRatio,
+    rect.left, rect.top, rect.right, rect.bottom, regionElement.clientLeft, regionElement.clientTop].join(',')
+  return { rect, visualBounds, stamp }
+}
+
+function measure(geometry: ReturnType<typeof readGeometry>) {
   const element = canvas.value
   if (!region || !element) return
+  const { rect, visualBounds, stamp } = geometry
   geometryDirty = false
+  geometryStamp = stamp
   geometryMeasures += 1
   if (colliderListDirty) {
     refreshColliders()
     colliderListDirty = false
   }
-  const left = viewport?.offsetLeft ?? 0
-  const top = viewport?.offsetTop ?? 0
-  const view = resolveEffectViewport(region.getBoundingClientRect(), {
-    left,
-    top,
-    right: left + (viewport?.width ?? document.documentElement.clientWidth),
-    bottom: top + (viewport?.height ?? document.documentElement.clientHeight),
-  }, region.clientLeft, region.clientTop)
+  const view = resolveEffectViewport(rect, visualBounds, region.clientLeft, region.clientTop)
   measured = Boolean(view)
   if (!view) {
     element.style.visibility = 'hidden'
     return
   }
   const { width, height, offsetX, offsetY } = view
-  element.style.transform = `translate(${offsetX}px, ${offsetY}px)`
-  element.style.width = `${width}px`
-  element.style.height = `${height}px`
-  element.style.visibility = ''
+  // Measure DOM before mutating the overlay. Collider extents belong to the source elements;
+  // only their visibility is intersected. The Canvas itself is clipped, not these edges.
+  const colliders = [...observed].flatMap((card) => {
+    const area = intersectEffectCards(view, [card.getBoundingClientRect()])[0]
+    return area ? [{ id: cardId(card), ...area }] : []
+  })
+  const transform = `translate(${offsetX}px, ${offsetY}px)`
+  if (element.style.transform !== transform) element.style.transform = transform
+  if (element.style.width !== `${width}px`) element.style.width = `${width}px`
+  if (element.style.height !== `${height}px`) element.style.height = `${height}px`
+  if (element.style.visibility) element.style.visibility = ''
   const cap = quality.value === 'low' ? 1 : quality.value === 'medium' || (quality.value === 'auto' && width < 640) ? 1.35 : 1.65
   const scale = resolveEffectBackingScale(width, height, window.devicePixelRatio, cap)
   const backingWidth = Math.max(1, Math.floor(width * scale))
@@ -201,19 +237,20 @@ function measure() {
   if (element.width !== backingWidth) element.width = backingWidth
   if (element.height !== backingHeight) element.height = backingHeight
 
-  const colliders = [...observed].flatMap((card) => {
-    const area = intersectEffectCards(view, [card.getBoundingClientRect()])[0]
-    return area ? [{ id: cardId(card), ...area }] : []
-  })
-  // Quantize geometry equality only, not drawing or collision positions.
-  const q = (n: number) => Math.round(n * 8)
-  const nextKey = JSON.stringify([q(width), q(height), ...colliders.map((card) =>
-    [card.id, q(card.x), q(card.y), q(card.width), q(card.height)])])
+  const nextKey = JSON.stringify([width, height, ...colliders.map((card) =>
+    [card.id, card.x, card.y, card.width, card.height])])
   if (nextKey !== geometryKey) {
-    if (width !== state.width) scenarioDirty = true // responsive auto quality
+    if ((width < 640) !== (state.width < 640)) scenarioDirty = true // responsive auto quality
     simulation.resize(width, height, colliders)
     geometryKey = nextKey
   }
+  if (state.draining || state.drainStrength > 0) syncDrainAnchor(view.left)
+}
+
+function syncDrainAnchor(layerLeft?: number) {
+  const left = layerLeft ?? canvas.value?.getBoundingClientRect().left
+  const button = drainButton.value?.getBoundingClientRect()
+  if (left !== undefined && button) simulation.setDrainAnchor(button.left + button.width / 2 - left)
 }
 
 function draw() {
@@ -234,15 +271,16 @@ function syncVisible() {
 
 function mayAnimate() {
   if (!canInteract.value || reducedMotion.value || qaPaused) return false
-  const a = state.weather.appearance
-  const appearanceMotion = a && (
-    a.isNight || a.cloudCover > 0 || a.cloudDensity > 0 ||
-    a.rainRate > 0 || a.snowRate > 0 || a.hailRate > 0 ||
-    a.windSpeed > 0 || a.fogDensity > 0 || a.dustRate > 0 || a.thunderProbability > 0
-  )
-  return state.weather.intensity > 0 || Boolean(appearanceMotion) || hasAccumulation.value ||
-    state.draining || transitionTail > 0 || state.particles.length > 0 ||
-    state.ripples.length > 0 || state.strikes.length > 0 || state.fractures.length > 0
+  return hasWeatherEffectMotion({
+    weather: state.weather,
+    draining: state.draining,
+    drainStrength: state.drainStrength,
+    motionTail: transitionTail,
+    hasAccumulation: hasAccumulation.value,
+    hasTransient: state.particles.length > 0 || state.ripples.length > 0 ||
+      state.strikes.length > 0 || state.fractures.length > 0 || state.beads.length > 0 ||
+      state.snowDrifts.length > 0 || state.hailstones.length > 0 || state.dustDeposits.length > 0,
+  })
 }
 
 function schedule() {
@@ -263,8 +301,12 @@ function step(seconds: number, withAudio: boolean) {
   lastLight = state.lightningCount
 }
 
-function refresh() {
-  if (geometryDirty) measure()
+function refresh(forceGeometry = false) {
+  if (region) {
+    const geometry = readGeometry(region)
+    if (forceGeometry) colliderListDirty = true
+    if (forceGeometry || geometryDirty || geometry.stamp !== geometryStamp) measure(geometry)
+  }
   if (scenarioDirty) {
     simulation.setWeather(effectiveWeather.value, reducedMotion.value, enabledQuality())
     // Let a returning clear sky settle, rather than freezing its crossfade midway.
@@ -312,9 +354,8 @@ function handlePreferences() {
 
 function switchDrain() {
   if (!canInteract.value || staticOnly.value || (!drainReady.value && !draining.value)) return
-  const button = drainButton.value?.getBoundingClientRect()
-  const layer = canvas.value?.getBoundingClientRect()
-  const x = button && layer ? button.left + button.width / 2 - layer.left : undefined
+  refresh(true)
+  syncDrainAnchor()
   if (reducedMotion.value || forcedColors.value) {
     simulation.clearAccumulations()
     actionStatus.value = 'finished'
@@ -323,7 +364,7 @@ function switchDrain() {
     return
   }
   const wasDraining = state.draining
-  simulation.toggleDrain(x)
+  simulation.toggleDrain()
   actionStatus.value = state.draining ? 'open' : wasDraining ? 'closed' : 'none'
   syncControls()
   schedule()
@@ -344,7 +385,6 @@ function changeSound(event: Event) {
 
 function switchedForecastMode() {
   qaPaused = false
-  resetPreviewOverrides()
   simulation.clearAccumulations()
   actionStatus.value = 'none'
   syncControls()
@@ -389,7 +429,8 @@ function inspectQa() {
       }, {}),
       waterLevel: state.waterLevel, snowLevel: state.snowLevel, dustLevel: state.dustLevel,
       draining: state.draining, drainStrength: state.drainStrength, drainX: state.drainX, drainY: state.drainY,
-      lightningCount: state.lightningCount,
+      lightningCount: state.lightningCount, cardHits: { ...state.cardHits },
+      snowPacks: state.snowPacks.map(({ cardId, heights }) => ({ cardId, heights: [...heights] })),
       strikes: state.strikes.map(({ cardId }) => ({ cardId })),
       fractures: state.fractures.map(({ cardId }) => ({ cardId })),
       beads: state.beads.map(({ cardId }) => ({ cardId })),
@@ -402,7 +443,7 @@ function inspectQa() {
 
 function advanceQa(seconds: number) {
   if (mode.value !== 'preview' || !mayDraw() || !Number.isFinite(seconds)) return inspectQa()
-  refresh()
+  refresh(true)
   // Fixed steps and bounded loop; never processes real weather or makes sound.
   const steps = Math.round(Math.max(0, Math.min(60, seconds)) * 30)
   if (measured) for (let i = 0; i < steps; i++) step(1 / 30, false)
@@ -419,7 +460,15 @@ function pauseQa(paused: boolean) {
   return inspectQa()
 }
 
-const qa = { inspect: inspectQa, advance: advanceQa, pause: pauseQa }
+function catchUpQa() {
+  if (mode.value !== 'preview' || !mayDraw()) return inspectQa()
+  refresh(true)
+  syncControls()
+  draw()
+  return inspectQa()
+}
+
+const qa = { inspect: inspectQa, catchUp: catchUpQa, advance: advanceQa, pause: pauseQa }
 type QaWindow = Window & { __lifeBoardWeatherEffectsQA?: typeof qa }
 let flags: QaWindow | null = null
 onMounted(() => {
@@ -447,14 +496,24 @@ onMounted(() => {
   if (typeof MutationObserver !== 'undefined') {
     mutationObserver = new MutationObserver((records) => {
       const selectors = '[data-weather-collider]'
-      const touchesColliders = records.some((record) => record.type === 'attributes' ||
-        [...record.addedNodes, ...record.removedNodes].some((node) =>
-          node instanceof Element && (node.matches(selectors) || node.querySelector(selectors))))
-      if (!touchesColliders) return
-      colliderListDirty = true
-      requestGeometry()
+      let needsGeometry = false
+      for (const record of records) {
+        if (record.target === element) continue // Never respond to the overlay's own backing updates.
+        if (record.type === 'attributes') {
+          if (record.attributeName === 'data-weather-collider') colliderListDirty = true
+          needsGeometry = true
+        } else if ([...record.addedNodes, ...record.removedNodes].some((node) =>
+          node instanceof Element && (node.matches(selectors) || node.querySelector(selectors)))) {
+          colliderListDirty = true
+          needsGeometry = true
+        }
+      }
+      if (needsGeometry) requestGeometry()
     })
-    mutationObserver.observe(region, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-weather-collider'] })
+    mutationObserver.observe(region, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ['data-weather-collider', 'class', 'style', 'open', 'hidden'],
+    })
   }
   if (typeof IntersectionObserver !== 'undefined') {
     intersectionObserver = new IntersectionObserver(([entry]) => {
@@ -473,6 +532,10 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  labMemory = {
+    mode: mode.value, scenario: scenario.value, intensity: intensity.value,
+    overrides: { ...previewOverrides.value }, quality: quality.value,
+  }
   cancelFrame()
   intersectionObserver?.disconnect()
   resizeObserver?.disconnect()
@@ -497,111 +560,128 @@ onBeforeUnmount(() => {
 <template>
   <section class="weather-effects-controls" aria-labelledby="weather-effects-title">
     <canvas v-show="!staticOnly" ref="canvas" data-qa="weather-effect-canvas" class="weather-effects-stage" aria-hidden="true" />
-    <div class="weather-effects-panel">
-      <header>
-        <h2 id="weather-effects-title">{{ t('weather.effects.title') }}</h2>
-        <p>{{ t('weather.effects.description') }}</p>
-      </header>
-      <div class="weather-effects-options">
-        <label>
-          <span>{{ t('weather.effects.mode') }}</span>
-          <select v-model="mode" data-qa="weather-effect-mode">
-            <option value="forecast">{{ t('weather.effects.mode.forecast') }}</option>
-            <option value="preview">{{ t('weather.effects.mode.preview') }}</option>
-          </select>
-        </label>
-        <label v-if="mode === 'preview'">
-          <span>{{ t('weather.effects.scenario') }}</span>
-          <select v-model="scenario" data-qa="weather-effect-scenario">
-            <option v-for="preset in scenarios" :key="preset" :value="preset">
-              {{ t(`weather.effects.scenario.${preset}`) }}
-            </option>
-          </select>
-        </label>
-        <label v-if="mode === 'preview'" class="weather-effects-intensity">
-          <span>{{ t('weather.effects.intensity') }}</span>
-          <span class="weather-effects-range">
-            <input v-model.number="intensity" data-qa="weather-effect-intensity" type="range" min="0" max="100" step="1">
-            <span aria-hidden="true">{{ intensity }}%</span>
-          </span>
-        </label>
-        <label>
-          <span>{{ t('weather.effects.quality') }}</span>
-          <select v-model="quality" data-qa="weather-effect-quality">
-            <option value="auto">{{ t('weather.effects.quality.auto') }}</option>
-            <option value="low">{{ t('weather.effects.quality.low') }}</option>
-            <option value="medium">{{ t('weather.effects.quality.medium') }}</option>
-            <option value="high">{{ t('weather.effects.quality.high') }}</option>
-            <option value="off">{{ t('weather.effects.quality.off') }}</option>
-          </select>
-        </label>
-        <label class="weather-effects-toggle">
-          <input
-            data-qa="weather-effect-sound"
-            type="checkbox"
-            :checked="soundEnabled"
-            :disabled="(!canStartAudio && !soundEnabled) || soundUnavailable"
-            @change="changeSound"
-          >
-          <span>{{ t('weather.effects.sound') }}</span>
-        </label>
-      </div>
-      <details v-if="mode === 'preview'" class="weather-effects-advanced" data-qa="weather-effect-advanced">
-        <summary>{{ t('weather.effects.advanced') }}</summary>
-        <p>{{ t('weather.effects.advanced.description') }}</p>
+    <details class="weather-effects-lab" data-qa="weather-effect-lab">
+      <summary class="weather-effects-lab__toggle" data-qa="weather-effect-lab-toggle">
+        <span class="weather-effects-lab__identity">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 3h6m-5 0v6l-5.3 8.3A2.2 2.2 0 0 0 6.6 21h10.8a2.2 2.2 0 0 0 1.9-3.7L14 9V3M8 14h8m-5 3h.01"/>
+          </svg>
+          <span id="weather-effects-title">{{ t('weather.effects.labToggle') }}</span>
+        </span>
+        <span class="weather-effects-lab__mode" :data-preview="mode === 'preview'">
+          {{ t(mode === 'preview' ? 'weather.effects.labPreview' : 'weather.effects.labForecast') }}
+        </span>
+        <svg class="weather-effects-lab__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </summary>
+      <div class="weather-effects-panel">
+        <header>
+          <p class="weather-effects-panel__title">{{ t('weather.effects.labSettings') }}</p>
+          <p>{{ t('weather.effects.description') }}</p>
+        </header>
         <div class="weather-effects-options">
-          <label v-for="key in scalarControls" :key="key" class="weather-effects-intensity">
-            <span>{{ t(`weather.effects.advanced.${key}`) }}</span>
+          <label>
+            <span>{{ t('weather.effects.mode') }}</span>
+            <select v-model="mode" data-qa="weather-effect-mode">
+              <option value="forecast">{{ t('weather.effects.mode.forecast') }}</option>
+              <option value="preview">{{ t('weather.effects.mode.preview') }}</option>
+            </select>
+          </label>
+          <label v-if="mode === 'preview'">
+            <span>{{ t('weather.effects.scenario') }}</span>
+            <select v-model="scenario" data-qa="weather-effect-scenario">
+              <option v-for="preset in scenarios" :key="preset" :value="preset">
+                {{ t(`weather.effects.scenario.${preset}`) }}
+              </option>
+            </select>
+          </label>
+          <label v-if="mode === 'preview'" class="weather-effects-intensity">
+            <span>{{ t('weather.effects.intensity') }}</span>
             <span class="weather-effects-range">
-              <input
-                :data-qa="`weather-effect-advanced-${key}`"
-                type="range"
-                :min="key === 'temperature' ? -30 : 0"
-                :max="key === 'temperature' ? 45 : key === 'windDirection' ? 359 : 100"
-                step="1"
-                :value="sliderValue(key)"
-                :aria-valuetext="`${sliderValue(key)}${sliderUnit(key)}`"
-                @input="changeSlider(key, $event)"
-              >
-              <span aria-hidden="true">{{ sliderValue(key) }}{{ sliderUnit(key) }}</span>
+              <input v-model.number="intensity" data-qa="weather-effect-intensity" type="range" min="0" max="100" step="1">
+              <span aria-hidden="true">{{ intensity }}%</span>
             </span>
           </label>
-          <label class="weather-effects-toggle">
-            <input data-qa="weather-effect-advanced-isNight" type="checkbox" :checked="previewValues?.isNight" @change="changePreviewNight">
-            <span>{{ t('weather.effects.advanced.isNight') }}</span>
+          <label>
+            <span>{{ t('weather.effects.quality') }}</span>
+            <select v-model="quality" data-qa="weather-effect-quality">
+              <option value="auto">{{ t('weather.effects.quality.auto') }}</option>
+              <option value="low">{{ t('weather.effects.quality.low') }}</option>
+              <option value="medium">{{ t('weather.effects.quality.medium') }}</option>
+              <option value="high">{{ t('weather.effects.quality.high') }}</option>
+              <option value="off">{{ t('weather.effects.quality.off') }}</option>
+            </select>
           </label>
-          <button type="button" class="weather-effects-restore" @click="applyPreviewPreset">
-            {{ t('weather.effects.advanced.reset') }}
+          <label class="weather-effects-toggle">
+            <input
+              data-qa="weather-effect-sound"
+              type="checkbox"
+              :checked="soundEnabled"
+              :disabled="(!canStartAudio && !soundEnabled) || soundUnavailable"
+              @change="changeSound"
+            >
+            <span>{{ t('weather.effects.sound') }}</span>
+          </label>
+        </div>
+        <details v-if="mode === 'preview'" class="weather-effects-advanced" data-qa="weather-effect-advanced">
+          <summary>{{ t('weather.effects.advanced') }}</summary>
+          <p>{{ t('weather.effects.advanced.description') }}</p>
+          <div class="weather-effects-options">
+            <label v-for="key in scalarControls" :key="key" class="weather-effects-intensity">
+              <span>{{ t(`weather.effects.advanced.${key}`) }}</span>
+              <span class="weather-effects-range">
+                <input
+                  :data-qa="`weather-effect-advanced-${key}`"
+                  type="range"
+                  :min="key === 'temperature' ? -30 : 0"
+                  :max="key === 'temperature' ? 45 : key === 'windDirection' ? 359 : 100"
+                  step="1"
+                  :value="sliderValue(key)"
+                  :aria-valuetext="`${sliderValue(key)}${sliderUnit(key)}`"
+                  @input="changeSlider(key, $event)"
+                >
+                <span aria-hidden="true">{{ sliderValue(key) }}{{ sliderUnit(key) }}</span>
+              </span>
+            </label>
+            <label class="weather-effects-toggle">
+              <input data-qa="weather-effect-advanced-isNight" type="checkbox" :checked="previewValues?.isNight" @change="changePreviewNight">
+              <span>{{ t('weather.effects.advanced.isNight') }}</span>
+            </label>
+            <button type="button" class="weather-effects-restore" @click="applyPreviewPreset">
+              {{ t('weather.effects.advanced.reset') }}
+            </button>
+          </div>
+        </details>
+        <p v-if="staticOnly" class="weather-effects-note">{{ t('weather.effects.staticNote') }}</p>
+        <p v-else-if="reducedMotion" class="weather-effects-note">{{ t('weather.effects.motionPaused') }}</p>
+        <p v-else-if="mode === 'preview'" class="weather-effects-note">{{ t('weather.effects.previewNote') }}</p>
+        <div class="weather-effects-flow">
+          <button data-qa="weather-effect-reset" type="button" :disabled="!canInteract" @click="reset">
+            {{ t('weather.effects.reset') }}
           </button>
         </div>
-      </details>
-      <p v-if="staticOnly" class="weather-effects-note">{{ t('weather.effects.staticNote') }}</p>
-      <p v-else-if="reducedMotion" class="weather-effects-note">{{ t('weather.effects.motionPaused') }}</p>
-      <p v-else-if="mode === 'preview'" class="weather-effects-note">{{ t('weather.effects.previewNote') }}</p>
-      <div class="weather-effects-flow">
-        <button
-          ref="drainButton"
-          data-qa="weather-effect-drain"
-          class="weather-effects-drain"
-          type="button"
-          :aria-pressed="draining"
-          :disabled="!canInteract"
-          :aria-disabled="!canInteract || staticOnly || (!drainReady && !draining)"
-          aria-describedby="weather-effect-status"
-          @click="switchDrain"
-        >
-          <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true" focusable="false">
-            <path d="M5 4h11v12H5zM16 12h12v4H16M5 16v2a7 7 0 0 0 6 7l-1 4h10v-4a9 9 0 0 0 7-9H5Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M8 8h4m1 13c3 1.2 6.3 1 9-1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
-          {{ t(draining ? 'weather.effects.drain.stop' : 'weather.effects.drain.start') }}
-        </button>
-        <button data-qa="weather-effect-reset" type="button" :disabled="!canInteract" @click="reset">
-          {{ t('weather.effects.reset') }}
-        </button>
-        <p id="weather-effect-status" data-qa="weather-effect-status" role="status">{{ liveStatus }}</p>
       </div>
-    </div>
+    </details>
+    <p id="weather-effect-status" class="sr-only" data-qa="weather-effect-status" role="status">{{ liveStatus }}</p>
+    <button
+      ref="drainButton"
+      data-qa="weather-effect-drain"
+      class="weather-effects-drain"
+      type="button"
+      :aria-pressed="draining"
+      :disabled="!canInteract"
+      :aria-disabled="!canInteract || staticOnly || (!drainReady && !draining)"
+      aria-describedby="weather-effect-status"
+      :aria-label="t(draining ? 'weather.effects.drain.stop' : 'weather.effects.drain.start')"
+      :title="t(draining ? 'weather.effects.drain.stop' : 'weather.effects.drain.start')"
+      @click="switchDrain"
+    >
+      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true" focusable="false">
+        <path d="M5 4h11v12H5zM16 12h12v4H16M5 16v2a7 7 0 0 0 6 7l-1 4h10v-4a9 9 0 0 0 7-9H5Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M8 8h4m1 13c3 1.2 6.3 1 9-1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </button>
   </section>
 </template>
 

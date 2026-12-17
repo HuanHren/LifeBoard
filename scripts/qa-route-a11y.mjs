@@ -510,7 +510,12 @@ async function seedCalendarRoute(page) {
 
 async function checkCommon(page, route, viewport, failures) {
   const response = await page.goto(route.url, { waitUntil: 'networkidle', timeout: 30_000 })
-  await page.waitForTimeout(120)
+  try {
+    // Network idle can precede the lazy Vue route mount on a busy browser.
+    await page.waitForFunction(() => Boolean(document.querySelector('main#main-content h1')?.textContent?.trim()), null, { timeout: 10_000 })
+  } catch {
+    addFailure(failures, route, viewport, 'route-ready', 'The routed page did not render its main heading.')
+  }
 
   if (!response || response.status() >= 400) {
     addFailure(failures, route, viewport, 'page-open', `Expected HTTP < 400, got ${response?.status() ?? 'no response'}.`)
@@ -606,15 +611,27 @@ async function checkHome(page, route, viewport, failures) {
 
 async function checkWeather(page, route, viewport, failures) {
   const result = await page.evaluate(() => {
-    const controls = Array.from(document.querySelectorAll('main button, main input, main a[href]')).filter((element) => {
+    const main = document.querySelector('main')
+    const topNav = document.querySelector('.app-top-nav')?.getBoundingClientRect()
+    const mobileNav = document.querySelector('.mobile-bottom-nav')?.getBoundingClientRect()
+    const top = topNav?.height ? topNav.bottom : 0
+    const bottom = mobileNav?.height ? mobileNav.top : window.innerHeight
+    // Disabled inputs, closed disclosure contents and the portion of the page
+    // under fixed shell chrome are not visible, actionable weather controls.
+    const controls = Array.from(document.querySelectorAll('main button, main input, main select, main a[href], main summary')).filter((element) => {
       const rect = element.getBoundingClientRect()
       const style = getComputedStyle(element)
-      return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'
+      const closed = element.closest('details:not([open])')
+      if (closed && closed.querySelector(':scope > summary') !== element) return false
+      if (element.matches(':disabled, [aria-disabled="true"]') || element.closest('[hidden], [inert]')) return false
+      const centerX = rect.left + rect.width / 2
+      const centerY = rect.top + rect.height / 2
+      return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none' &&
+        centerX >= 0 && centerX < window.innerWidth && centerY >= top && centerY < bottom
     })
     const blockedControl = controls.find((element) => {
-      const centerX = element.getBoundingClientRect().left + element.getBoundingClientRect().width / 2
-      const centerY = element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2
-      const topElement = document.elementFromPoint(centerX, centerY)
+      const rect = element.getBoundingClientRect()
+      const topElement = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
       return topElement && topElement !== element && !element.contains(topElement) && !topElement.contains(element)
     })
     const pointerBlockingCanvas = Array.from(document.querySelectorAll('canvas')).filter(
@@ -624,12 +641,22 @@ async function checkWeather(page, route, viewport, failures) {
     return {
       visibleControls: controls.length,
       blockedControl: blockedControl?.tagName.toLowerCase() || '',
+      skipTargetAboveHeader: document.activeElement === main && Boolean(main && main.getBoundingClientRect().top < top - 1),
       pointerBlockingCanvas,
     }
   })
 
+  if (result.skipTargetAboveHeader) addFailure(failures, route, viewport, 'weather-skip-occlusion', 'Skip to main placed the Weather content under the sticky header.')
   if (result.visibleControls === 0) addFailure(failures, route, viewport, 'weather-controls', 'No visible Weather controls found.')
-  if (result.blockedControl) addFailure(failures, route, viewport, 'weather-overlay', `A Weather control appears covered by ${result.blockedControl}.`)
+  if (result.blockedControl) addFailure(failures, route, viewport, 'weather-overlay', `A visible Weather ${result.blockedControl} appears covered.`)
+  for (const selector of ['main a[href="/weather/cities"]', 'main a[href="/weather/15-day"]', 'main [data-qa="weather-effect-lab-toggle"]']) {
+    try {
+      // Trial click checks actual target hit-testing without leaving the page.
+      await page.locator(selector).first().click({ trial: true, timeout: 5_000 })
+    } catch {
+      addFailure(failures, route, viewport, 'weather-control-hit', `Could not reach or hit the Weather control ${selector}.`)
+    }
+  }
   if (result.pointerBlockingCanvas > 0) {
     addFailure(failures, route, viewport, 'weather-canvas-pointer-events', `${result.pointerBlockingCanvas} canvas element(s) can receive pointer events.`)
   }

@@ -254,7 +254,7 @@ export function weatherEffectFromForecast(
   }), {
     cloudCover: current.cloudCover,
     visibilityKnown: typeof current.visibility === 'number' && Number.isFinite(current.visibility) &&
-      current.visibility >= 0 && ['km', 'm', 'mi'].includes(units.visibility?.trim().toLowerCase()),
+      current.visibility >= 0 && typeof units.visibility === 'string' && ['km', 'm', 'mi'].includes(units.visibility.trim().toLowerCase()),
     temperature: current.temperature,
     isNight: current.isDay === false,
   })

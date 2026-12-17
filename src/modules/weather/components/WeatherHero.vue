@@ -74,13 +74,12 @@ watch(announcementSerial, () => {
     :data-transitioning="isTransitioning ? 'true' : 'false'"
   >
     <RouterLink
-      class="weather-hero__cities-control interactive-surface absolute right-5 top-5 z-30 inline-flex min-h-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--weather-hero-control-border)] bg-[var(--weather-hero-control-bg)] px-4 text-sm font-medium text-[var(--weather-hero-text)] hover:border-[var(--weather-hero-control-hover)] hover:bg-[var(--weather-hero-control-hover-bg)] focus-visible:outline focus-visible:outline-[var(--focus-ring-width)] focus-visible:outline-offset-[var(--focus-ring-offset)] focus-visible:outline-[var(--color-focus)] sm:right-6 sm:top-6"
+      class="weather-hero__cities-control interactive-surface absolute right-3 top-3 z-30 inline-flex min-h-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--weather-hero-control-border)] bg-[var(--weather-hero-control-bg)] px-4 text-sm font-medium text-[var(--weather-hero-text)] hover:border-[var(--weather-hero-control-hover)] hover:bg-[var(--weather-hero-control-hover-bg)] focus-visible:outline focus-visible:outline-[var(--focus-ring-width)] focus-visible:outline-offset-[var(--focus-ring-offset)] focus-visible:outline-[var(--color-focus)] sm:right-6 sm:top-6"
       :to="{ name: 'weather-cities' }"
+      :aria-label="t('weather.hero.manageCities')"
     >
-      <span aria-hidden="true" class="text-lg leading-none">+</span>
-      <span class="sr-only sm:not-sr-only sm:ml-2">
-        {{ t('weather.hero.manageCities') }}
-      </span>
+      <span class="text-xs font-semibold sm:hidden">{{ t('weather.hero.citiesShort') }}</span>
+      <span class="hidden sm:inline">{{ t('weather.hero.manageCities') }}</span>
     </RouterLink>
 
     <div class="weather-hero__viewport">

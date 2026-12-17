@@ -3,8 +3,6 @@ import { useI18n } from '@/i18n/useI18n'
 import type { HourlyForecastItem, WeatherUnits } from '@/modules/weather/types/weather'
 import {
   formatHour,
-  formatPercentage,
-  formatPrecipitation,
   formatTemperature,
   formatWind,
 } from '@/modules/weather/utils/weatherFormatting'
@@ -17,12 +15,6 @@ interface Props {
 
 defineProps<Props>()
 const { locale, t } = useI18n()
-
-function hasExtraMetrics(item: HourlyForecastItem) {
-  return item.precipitationProbability !== null
-    || item.precipitation !== null
-    || item.windSpeed !== null
-}
 </script>
 
 <template>
@@ -49,7 +41,7 @@ function hasExtraMetrics(item: HourlyForecastItem) {
         <li
           v-for="(item, index) in items"
           :key="item.time"
-          class="w-32 shrink-0 snap-start border-e border-[var(--color-border-soft)] px-4 py-4 [&:last-child]:border-e-0"
+          class="w-24 shrink-0 snap-start border-e border-[var(--color-border-soft)] px-3 py-3 sm:w-28 sm:px-4 [&:last-child]:border-e-0"
           :class="
             index === 0
               ? 'bg-[var(--color-accent-wash)]'
@@ -65,37 +57,16 @@ function hasExtraMetrics(item: HourlyForecastItem) {
           <p class="mt-3 text-lg font-semibold tabular-nums text-[var(--color-text-primary)]">
             {{ formatTemperature(item.temperature, units.temperature) }}
           </p>
-          <p class="mt-1 min-h-10 text-caption leading-5 text-pretty text-[var(--color-text-secondary)]">
+          <p class="mt-1 min-h-9 text-caption leading-5 text-pretty text-[var(--color-text-secondary)]">
             {{ localizeWeatherCondition(item.condition, t, true) }}
           </p>
-          <dl
-            v-if="hasExtraMetrics(item)"
-            class="mt-4 grid gap-2 border-t border-[var(--color-border-soft)] pt-3"
-          >
-            <div v-if="item.precipitationProbability !== null">
-              <dt class="text-caption text-[var(--color-text-secondary)]">
-                {{ t('weather.hourly.rainChance') }}
-              </dt>
-              <dd class="mt-0.5 text-sm font-medium tabular-nums text-[var(--color-text-primary)]">
-                {{ formatPercentage(item.precipitationProbability) }}
-              </dd>
-            </div>
-            <div v-if="item.precipitation !== null">
-              <dt class="text-caption text-[var(--color-text-secondary)]">
-                {{ t('weather.hourly.amount') }}
-              </dt>
-              <dd class="mt-0.5 text-sm font-medium tabular-nums text-[var(--color-text-primary)]">
-                {{ formatPrecipitation(item.precipitation, units.precipitation) }}
-              </dd>
-            </div>
-            <div v-if="item.windSpeed !== null">
-              <dt class="text-caption text-[var(--color-text-secondary)]">
-                {{ t('weather.current.wind') }}
-              </dt>
-              <dd class="mt-0.5 text-sm font-medium tabular-nums text-[var(--color-text-primary)]">
-                {{ formatWind(item.windSpeed, units.windSpeed) }}
-              </dd>
-            </div>
+          <dl v-if="item.windSpeed !== null" class="mt-2 border-t border-[var(--color-border-soft)] pt-2">
+            <dt class="text-caption text-[var(--color-text-secondary)]">
+              {{ t('weather.current.wind') }}
+            </dt>
+            <dd class="mt-0.5 text-sm font-medium tabular-nums text-[var(--color-text-primary)]">
+              {{ formatWind(item.windSpeed, units.windSpeed) }}
+            </dd>
           </dl>
         </li>
       </ol>

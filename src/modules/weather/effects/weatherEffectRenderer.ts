@@ -2,7 +2,7 @@ import type { EffectParticle, WeatherEffectSimulationState } from './weatherEffe
 
 type Point = { x: number; y: number }
 type Sprite = OffscreenCanvas
-type TextureKind = 'cloud' | 'cloud-shadow' | 'fog' | 'dust' | 'sun' | 'moon'
+type TextureKind = 'cloud' | 'cloud-far' | 'cloud-shadow' | 'fog' | 'dust' | 'sun' | 'moon'
 const TAU = Math.PI * 2
 const TEXTURE_SIZE = 128
 
@@ -27,8 +27,10 @@ function getSkyAppearance(state: WeatherEffectSimulationState): SkyAppearance {
     : type === 'overcast' || storm ? .94 : rainy || type === 'snow' ? .75 : .46
   const fallbackDensity = type === 'clear' ? .14 : type === 'partly-cloudy' ? .32
     : weather.intensity * .42 + .36
-  const cover = Math.max(storm ? .88 : rainy ? .63 : 0, clamp01(appearance?.cloudCover ?? fallbackCover))
-  const density = Math.max(storm ? .84 : rainy ? .58 : 0, clamp01(appearance?.cloudDensity ?? fallbackDensity))
+  // Defaults make storms darker, but even a storm must honor an explicit
+  // zero-cover clear slot when the user is mixing the channels manually.
+  const cover = clamp01(appearance?.cloudCover ?? fallbackCover)
+  const density = clamp01(appearance?.cloudDensity ?? fallbackDensity)
   const direction = (appearance?.windDirection ?? weather.windDirection) * Math.PI / 180
   const speed = appearance ? appearance.windSpeed : Math.min(1, weather.windSpeed / 20)
   return {
@@ -63,6 +65,7 @@ function texture(kind: TextureKind, variant: number): Sprite | null {
   if (!ctx) return null
   const palettes: Record<TextureKind, [string, string]> = {
     cloud: ['rgba(210,228,242,.22)', 'rgba(154,184,206,0)'],
+    'cloud-far': ['rgba(221,234,246,.15)', 'rgba(155,178,205,0)'],
     'cloud-shadow': ['rgba(55,73,103,.25)', 'rgba(43,63,88,0)'],
     fog: ['rgba(183,220,227,.19)', 'rgba(134,191,202,0)'],
     dust: ['rgba(224,163,100,.18)', 'rgba(202,140,74,0)'],
@@ -71,12 +74,13 @@ function texture(kind: TextureKind, variant: number): Sprite | null {
   }
   const [center, edge] = palettes[kind]
   const orb = kind === 'sun' || kind === 'moon'
-  const clouds = kind === 'cloud' || kind === 'cloud-shadow'
-  for (let i = 0; i < (orb ? 1 : 21); i += 1) {
+  const clouds = kind === 'cloud' || kind === 'cloud-shadow' || kind === 'cloud-far'
+  const far = kind === 'cloud-far'
+  for (let i = 0; i < (orb ? 1 : far ? 10 : 21); i += 1) {
     const n = i + variant * 137
     const x = orb ? 64 : 28 + seeded(n) * 72
     const y = orb ? 64 : (clouds ? 44 : 37) + seeded(n + 20) * (clouds ? 36 : 52)
-    const radius = orb ? 63 : 14 + seeded(n + 51) * 17
+    const radius = orb ? 63 : (far ? 26 : 10) + seeded(n + 51) * 17
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius)
     gradient.addColorStop(0, center)
     gradient.addColorStop(.48, kind === 'sun' ? 'rgba(255,218,164,.18)' : kind === 'moon' ? 'rgba(157,188,225,.09)' : center)
@@ -97,7 +101,40 @@ function drawPath(ctx: CanvasRenderingContext2D, points: readonly Point[]) {
   }
 }
 
-function drawParticle(ctx: CanvasRenderingContext2D, particle: EffectParticle) {
+function drawSnowCrystal(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, id: number, rotation: number) {
+  const form = Math.abs(id) % 3
+  if (size < .75) {
+    ctx.fillStyle = '#e5f4fd'
+    ellipse(ctx, x, y, size, size * .86)
+    ctx.fill()
+    return
+  }
+  const arms = form === 1 ? 4 : 6
+  ctx.strokeStyle = '#ebf8ff'
+  ctx.lineWidth = Math.max(.5, Math.min(.94, size * .32))
+  ctx.beginPath()
+  for (let i = 0; i < arms; i += 1) {
+    const a = rotation + i / arms * TAU
+    const dx = Math.cos(a)
+    const dy = Math.sin(a)
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + dx * size, y + dy * size)
+    if (form === 0) {
+      const px = x + dx * size * .55
+      const py = y + dy * size * .55
+      ctx.moveTo(px - dy * size * .32 - dx * size * .14, py + dx * size * .32 - dy * size * .14)
+      ctx.lineTo(px, py)
+      ctx.lineTo(px + dy * size * .32 - dx * size * .14, py - dx * size * .32 - dy * size * .14)
+    } else if (form === 2) {
+      const b = a + TAU / arms
+      ctx.moveTo(x + dx * size * .51, y + dy * size * .51)
+      ctx.lineTo(x + Math.cos(b) * size * .51, y + Math.sin(b) * size * .51)
+    }
+  }
+  ctx.stroke()
+}
+
+function drawParticle(ctx: CanvasRenderingContext2D, particle: EffectParticle, time: number) {
   const { x, y, radius } = particle
   ctx.globalAlpha = Math.max(0, Math.min(.68, particle.alpha))
   switch (particle.kind) {
@@ -119,9 +156,8 @@ function drawParticle(ctx: CanvasRenderingContext2D, particle: EffectParticle) {
       break
     }
     case 'snow':
-      ctx.fillStyle = '#f8fcff'
-      ellipse(ctx, x, y, radius, radius * .82)
-      ctx.fill()
+      drawSnowCrystal(ctx, x, y, radius * 1.35, particle.id,
+        seeded(particle.id) * TAU + time * (seeded(particle.id + 7) - .5) * 1.8)
       break
     case 'hail':
       ctx.fillStyle = '#e7f4ff'
@@ -177,6 +213,7 @@ export function createWeatherEffectRenderer() {
     ctx.scale(width / 2, height / 2)
     const fallbackColors: Record<TextureKind, string> = {
       cloud: '#c1d7e7',
+      'cloud-far': '#d0e3ee',
       'cloud-shadow': '#40546f',
       dust: '#dda775',
       fog: '#a9d9ea',
@@ -239,6 +276,13 @@ export function createWeatherEffectRenderer() {
       ctx.globalAlpha = moonAlpha * .82
       ellipse(ctx, centerX, centerY, radius, radius)
       ctx.fill()
+      const phaseTone = ctx.createLinearGradient(centerX - radius, centerY + radius * .48, centerX + radius, centerY - radius * .43)
+      phaseTone.addColorStop(0, 'rgba(54,74,119,.76)')
+      phaseTone.addColorStop(.45, 'rgba(102,126,171,.18)')
+      phaseTone.addColorStop(1, 'rgba(92,127,175,0)')
+      ctx.fillStyle = phaseTone
+      ctx.globalAlpha = moonAlpha
+      ctx.fill()
       for (let i = 0; i < 5; i += 1) {
         const a = seeded(seed + 771 + i) * TAU
         const r = radius * (.2 + seeded(seed + 541 + i) * .38)
@@ -274,7 +318,7 @@ export function createWeatherEffectRenderer() {
 
   function drawCloudField(
     ctx: CanvasRenderingContext2D, box: SkyBox, appearance: SkyAppearance,
-    quality: WeatherEffectSimulationState['quality'], seed: number, travel: number, emphasis: number,
+    quality: WeatherEffectSimulationState['quality'], seed: number, travel: number, emphasis: number, softness: number,
   ) {
     const { x, y, width, height } = box
     const { cover, density, night } = appearance
@@ -298,9 +342,17 @@ export function createWeatherEffectRenderer() {
         const my = y + height * (-.085 + layer * .19 + p * .1)
         const light = (.21 + layer * .055) * fraction * (1 - density * .34) * (1 - night * .44)
         const shadow = (.05 + density * .38 + night * .07) * fraction
-        drawPuff(ctx, 'cloud-shadow', mx + cloudWidth * .045, my + cloudHeight * .12,
-          cloudWidth * 1.035, cloudHeight * (1 + density * .13), shadow * emphasis, variant)
-        drawPuff(ctx, 'cloud', mx, my, cloudWidth, cloudHeight, light * emphasis, variant)
+        // Direction matches the sun/moon at upper right: shift the surface
+        // softness/light cap that way and the shadow toward lower left.
+        drawPuff(ctx, 'cloud-shadow', mx - cloudWidth * .037, my + cloudHeight * .12,
+          cloudWidth * 1.035, cloudHeight * (1 + density * .13), shadow * emphasis * (layer === 0 ? .52 : 1), variant)
+        drawPuff(ctx, layer === 0 || softness > .6 ? 'cloud-far' : 'cloud',
+          mx + cloudWidth * .035, my - cloudHeight * .032, cloudWidth, cloudHeight,
+          light * emphasis * (1 - softness * .32), variant)
+        if (layer === 2 && softness < .58) {
+          drawPuff(ctx, 'cloud', mx + cloudWidth * .19, my - cloudHeight * .06, cloudWidth * .73, cloudHeight * .64,
+            light * emphasis * .4, (variant + 1) % 4)
+        }
       }
     }
   }
@@ -334,34 +386,49 @@ export function createWeatherEffectRenderer() {
       ctx.fillStyle = skyField
       ctx.fillRect(x, y, w, h)
       drawCelestial(ctx, box, current, quality, seed, time, emphasis)
-      drawCloudField(ctx, box, current, quality, seed, travel, emphasis)
+      const softness = clamp01(Math.max(state.dustLevel * .84, weather.appearance?.fogDensity ?? state.fog))
+      drawCloudField(ctx, box, current, quality, seed, travel, emphasis, softness)
       ctx.restore()
     }
 
-    // Ambient carry outside the Hero is deliberately low-strength so data stands out.
-    const { type, intensity } = weather
-    if (type === 'clear') return
+    // Fog and dust are independent layers, including retained airborne dust
+    // after selecting a clear sky. Only procedural clouds are softened above.
+    const { type, intensity, appearance } = weather
+    const fog = clamp01(appearance ? Math.max(appearance.fogDensity * .7, state.fog) :
+      Math.max(state.fog, type === 'fog' ? intensity * .65 : 0))
+    const dust = clamp01(Math.max(state.dustLevel, appearance?.dustRate ?? (type === 'dust' ? intensity : 0)))
     const layers = quality === 'low' ? 3 : quality === 'medium' ? 5 : 7
-    const kind: TextureKind = type === 'dust' ? 'dust' : type === 'fog' ? 'fog' : 'cloud'
-    const vapor = kind !== 'cloud'
-    const alpha = kind === 'dust' ? .17 + intensity * .13
-      : kind === 'fog' ? .09 + state.fog * .21 : .035 + cover * .07
-    for (let i = 0; i < layers; i += 1) {
-      const p = seeded(seed + i + 321)
-      const y = vapor ? height * (.04 + i * .86 / layers) : height * (-.16 + p * .46)
-      const puffWidth = width * (vapor ? .91 : .58 + p * .22)
-      const range = width + puffWidth * 1.1
-      const offset = width * p * 2 + travel * (.35 + seeded(i + 99))
-      drawPuff(ctx, kind,
-        (offset % range + range) % range - puffWidth * 1.05,
-        y + Math.sin(time * .19 + i) * height * .025,
-        puffWidth, height * (vapor ? .3 : .4 + p * .14),
-        alpha * (.9 + seeded(i + 56) * .32), i % 4)
-    }
-    if (vapor) {
-      ctx.fillStyle = type === 'fog' ? '#b2d9e2' : '#c9955f'
-      ctx.globalAlpha = type === 'fog' ? .022 + .06 * state.fog : .018 + .06 * intensity
+    for (const kind of ['fog', 'dust'] as const) {
+      const strength = kind === 'fog' ? fog : dust
+      if (strength <= .002) continue
+      for (let i = 0; i < layers; i += 1) {
+        const p = seeded(seed + i + 321)
+        const y = height * (.04 + i * .86 / layers)
+        const puffWidth = width * (.72 + p * .31)
+        const range = width + puffWidth * 1.1
+        const offset = width * p * 2 + travel * (.35 + seeded(i + 99))
+        drawPuff(ctx, kind, (offset % range + range) % range - puffWidth * 1.05,
+          y + Math.sin(time * .19 + i) * height * .025, puffWidth, height * (.22 + p * .16),
+          strength * (.10 + seeded(i + 56) * .18), i % 4)
+      }
+      ctx.fillStyle = kind === 'fog' ? '#b2d9e2' : '#c9955f'
+      ctx.globalAlpha = strength * (kind === 'fog' ? .08 : .11)
       ctx.fillRect(0, 0, width, height)
+      if (kind === 'dust') {
+        const cap = quality === 'low' ? 22 : quality === 'medium' ? 34 : 48
+        const count = Math.ceil(strength * cap)
+        ctx.fillStyle = '#d4a371'
+        for (let i = 0; i < count; i += 1) {
+          const n = seed + 1871 + i * 7
+          const ux = (seeded(n) + (travel / Math.max(1, width)) * (.15 + seeded(n + 1) * .25)) % 1
+          const x = (ux < 0 ? ux + 1 : ux) * width
+          const y = height * seeded(n + 2) + Math.sin(time * .37 + i) * 3
+          const radius = .42 + seeded(n + 3) * 1.26
+          ctx.globalAlpha = strength * (.18 + seeded(n + 4) * .25)
+          ellipse(ctx, x, y, radius * 1.25, radius * .55)
+          ctx.fill()
+        }
+      }
     }
   }
 
@@ -392,8 +459,9 @@ export function createWeatherEffectRenderer() {
     // Transparent color, not an opaque filter: forecast text and controls stay visible.
     const tint = ctx.createLinearGradient(0, y, 0, height)
     tint.addColorStop(0, 'rgba(123,221,230,.25)')
-    tint.addColorStop(.09, 'rgba(100,200,218,.13)')
-    tint.addColorStop(1, 'rgba(28,120,154,.28)')
+    tint.addColorStop(.09, 'rgba(111,216,210,.13)')
+    tint.addColorStop(.48, 'rgba(43,146,172,.20)')
+    tint.addColorStop(1, 'rgba(36,67,133,.35)')
     ctx.globalAlpha = 1
     ctx.fillStyle = tint
     ctx.fillRect(0, Math.max(0, y - wave), width, depth + wave)
@@ -410,11 +478,21 @@ export function createWeatherEffectRenderer() {
       ctx.globalAlpha = (.12 + .1 * (1 - offsetY)) * Math.min(1, depth / 45)
       ctx.lineWidth = .9
       const span = 16 + seeded(i + 507) * Math.min(100, width * .22)
-      ctx.beginPath()
-      ctx.moveTo(x - span, bY + 4)
-      ctx.quadraticCurveTo(x - span * .27, bY - 8, x, bY)
-      ctx.quadraticCurveTo(x + span * .42, bY + 7, x + span, bY - 2)
-      ctx.stroke()
+      // Low-frequency displacement is applied to caustic paths only, never
+      // to Canvas pixels from the forecast or any DOM text or control.
+      const skew = Math.sin(x * .008 + time * .86 + offsetY * 4.8) * Math.min(9, depth * .075)
+      for (let band = 0; band < (quality === 'low' ? 1 : 2); band += 1) {
+        const shift = band * (2.8 + Math.abs(skew * .34))
+        if (band) {
+          ctx.globalAlpha *= .51
+          ctx.strokeStyle = '#79daf2'
+        }
+        ctx.beginPath()
+        ctx.moveTo(x - span + skew + shift, bY + 4 + shift)
+        ctx.bezierCurveTo(x - span * .5, bY - 10 - skew + shift, x - span * .13, bY + 8, x + skew * .8, bY)
+        ctx.bezierCurveTo(x + span * .21, bY - 6, x + span * .62 + skew, bY + 5 + shift, x + span + shift, bY - 2)
+        ctx.stroke()
+      }
     }
     ctx.restore()
 
@@ -440,9 +518,17 @@ export function createWeatherEffectRenderer() {
     const isDust = state.dustLevel > .01 && state.waterLevel < .5
     const tint = isDust ? '#a66e49' : '#377e9c'
     const highlight = isDust ? '#f5c18d' : '#a3e8ed'
-    ctx.fillStyle = tint
-    ctx.globalAlpha = power * .16
-    ellipse(ctx, x, y, radius * .48, radius * .16)
+    const throat = ctx.createRadialGradient(x, y, 1, x, y, radius * .48)
+    throat.addColorStop(0, isDust ? 'rgba(58,35,23,.92)' : 'rgba(8,28,54,.9)')
+    throat.addColorStop(.28, isDust ? 'rgba(105,58,31,.5)' : 'rgba(18,63,89,.54)')
+    throat.addColorStop(1, 'transparent')
+    ctx.fillStyle = throat
+    ctx.globalAlpha = power * .66
+    ellipse(ctx, x, y, radius * .56, radius * .24)
+    ctx.fill()
+    ctx.fillStyle = isDust ? '#46251a' : '#0e273e'
+    ctx.globalAlpha = power * .33
+    ellipse(ctx, x, y, radius * .16, radius * .06)
     ctx.fill()
     const streams = state.quality === 'low' ? 3 : 5
     for (let j = 0; j < streams; j += 1) {
@@ -461,6 +547,23 @@ export function createWeatherEffectRenderer() {
       ctx.lineWidth = j % 2 === 0 ? 1.5 : 1
       ctx.stroke()
     }
+    for (let j = 0; j < streams; j += 1) {
+      ctx.beginPath()
+      const sense = j * 1.3 + time * 3.4
+      for (let i = 0; i <= 14; i += 1) {
+        const f = i / 14
+        const r = radius * (.42 - f * .34)
+        const a = sense + f * TAU
+        const px = x + Math.cos(a) * r
+        const py = y + Math.sin(a) * r * .37
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.strokeStyle = highlight
+      ctx.globalAlpha = power * .34
+      ctx.lineWidth = .8
+      ctx.stroke()
+    }
     for (let j = 0; j < streams * 2; j += 1) {
       const f = ((seeded(j + 455) - time * .52) % 1 + 1) % 1
       const a = f * TAU * 1.85 + j + time * .9
@@ -472,11 +575,48 @@ export function createWeatherEffectRenderer() {
     }
   }
 
+  function drawSnowPacks(ctx: CanvasRenderingContext2D, state: WeatherEffectSimulationState) {
+    for (const pack of state.snowPacks ?? []) {
+      const heights = pack.heights
+      if (heights.length < 2 || !heights.some((v) => v > .16)) continue
+      const dx = pack.width / (heights.length - 1)
+      ctx.beginPath()
+      ctx.moveTo(pack.x, pack.y)
+      ctx.lineTo(pack.x, pack.y - (heights[0] ?? 0))
+      for (let j = 1; j < heights.length; j += 1) {
+        const prev = heights[j - 1] ?? 0
+        const h = heights[j] ?? 0
+        ctx.quadraticCurveTo(pack.x + (j - .5) * dx, pack.y - prev, pack.x + j * dx, pack.y - h)
+      }
+      ctx.lineTo(pack.x + pack.width, pack.y)
+      ctx.closePath()
+      ctx.fillStyle = '#e1f2fb'
+      ctx.globalAlpha = pack.cardId ? .58 : .4
+      ctx.fill()
+      ctx.strokeStyle = '#eaf9ff'
+      ctx.lineWidth = .75
+      ctx.globalAlpha *= .68
+      ctx.stroke()
+      const grit = Math.min(16, heights.length * 2)
+      for (let i = 0; i < grit; i += 1) {
+        const at = seeded(i + state.visualSeed + 87) * (heights.length - 1)
+        const h = mix(heights[Math.floor(at)] ?? 0, heights[Math.ceil(at)] ?? 0, at % 1)
+        if (h < 1) continue
+        ctx.globalAlpha = .24 + seeded(i + 17) * .25
+        ctx.fillStyle = '#fbfdff'
+        ellipse(ctx, pack.x + at * dx, pack.y - h * (.19 + seeded(i + 83) * .64), .74, .45)
+        ctx.fill()
+      }
+    }
+  }
+
   function drawSettledMaterial(ctx: CanvasRenderingContext2D, state: WeatherEffectSimulationState) {
     const { width, height, snowLevel, dustLevel, quality } = state
     const steps = quality === 'low' ? 22 : 34
-    if (snowLevel > .35 || dustLevel > .01) {
-      const isSnow = snowLevel > .35
+    drawSnowPacks(ctx, state)
+    const showLegacySnow = !(state.snowPacks ?? []).some((pack) => pack.cardId === null) && snowLevel > .35
+    for (const isSnow of [false, true]) {
+      if (isSnow ? !showLegacySnow : dustLevel <= .01) continue
       const depth = Math.min(36, isSnow ? snowLevel : dustLevel * 16)
       const y = height - depth
       ctx.fillStyle = isSnow ? '#dceef7' : '#d0a478'
@@ -532,53 +672,90 @@ export function createWeatherEffectRenderer() {
   function drawImpact(ctx: CanvasRenderingContext2D, state: WeatherEffectSimulationState) {
     for (const scar of state.fractures) {
       const card = state.cards.find(({ id }) => id === scar.cardId)
-      const amount = Math.max(0, Math.min(1, scar.alpha))
-      if (!card || amount <= .005) continue
+      const heal = clamp01(scar.alpha)
+      if (!card || heal <= .005) continue
       ctx.save()
       ctx.beginPath()
       ctx.rect(card.x, card.y, card.width, card.height)
       ctx.clip()
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
-      ctx.strokeStyle = '#1a171e'
-      ctx.globalAlpha = .38 * amount
-      ctx.lineWidth = 1.7
-      ctx.beginPath()
-      for (const branch of scar.paths) drawPath(ctx, branch)
-      ctx.stroke()
-      // A shallow warm/cool edge suggests a surface crack, not movement of the card itself.
-      ctx.translate(.7, .85)
-      ctx.strokeStyle = '#edc3a6'
-      ctx.globalAlpha = .22 * amount
-      ctx.lineWidth = .65
-      ctx.beginPath()
-      for (const branch of scar.paths) drawPath(ctx, branch)
-      ctx.stroke()
-      ctx.fillStyle = '#5b4c54'
-      ctx.globalAlpha = .15 * amount
-      ellipse(ctx, scar.x, scar.y, 10 + amount * 5, 3 + amount * 3)
-      ctx.fill()
+      const scorchRadius = Math.min(34, card.width * .21, card.height * .33)
+      if (scorchRadius >= 2) {
+        const scorch = ctx.createRadialGradient(scar.x, scar.y, 0, scar.x, scar.y, scorchRadius)
+        scorch.addColorStop(0, 'rgba(54,28,29,.48)')
+        scorch.addColorStop(.38, 'rgba(121,71,52,.24)')
+        scorch.addColorStop(1, 'rgba(96,68,63,0)')
+        ctx.fillStyle = scorch
+        ctx.globalAlpha = heal
+        ctx.fillRect(scar.x - scorchRadius, scar.y - scorchRadius, scorchRadius * 2, scorchRadius * 2)
+      }
+      for (let i = 0; i < scar.paths.length; i += 1) {
+        const branch = scar.paths[i]
+        const first = branch?.[0]
+        const last = branch?.[branch.length - 1]
+        if (!first || !last || branch.length < 2) continue
+        const length = Math.hypot(last.x - first.x, last.y - first.y) || 1
+        const nx = -(last.y - first.y) / length
+        const ny = (last.x - first.x) / length
+        // The two decorative bevels use offset planes; the real card never moves.
+        const gap = (.56 + .9 * heal) * (i === 0 ? 1 : .48)
+        const reach = (i === 0 ? 9 : 4.5) * heal
+        for (const side of [-1, 1]) {
+          ctx.beginPath()
+          for (let j = 0; j < branch.length; j += 1) {
+            const p = branch[j]!
+            const x = p.x + nx * gap * side
+            const y = p.y + ny * gap * side
+            if (j === 0) ctx.moveTo(x, y)
+            else ctx.lineTo(x, y)
+          }
+          for (let j = branch.length - 1; j >= 0; j -= 1) {
+            const p = branch[j]!
+            const outside = gap + reach * Math.sin(Math.PI * j / Math.max(1, branch.length - 1)) + .8
+            ctx.lineTo(p.x + nx * outside * side, p.y + ny * outside * side)
+          }
+          ctx.closePath()
+          ctx.fillStyle = side < 0 ? '#51383e' : '#f1d8bd'
+          ctx.globalAlpha = heal * (side < 0 ? .25 : .22)
+          ctx.fill()
+        }
+        ctx.globalAlpha = heal * .58
+        ctx.strokeStyle = '#211921'
+        ctx.lineWidth = gap * 2
+        ctx.beginPath()
+        drawPath(ctx, branch)
+        ctx.stroke()
+      }
       ctx.restore()
     }
     if (state.reducedMotion) return
+    // Paths start in the sky rather than inside their target card. Only the
+    // caller’s viewport mask clips bolts; card masks apply to scars above.
     for (const strike of state.strikes) {
-      const card = state.cards.find(({ id }) => id === strike.cardId)
-      if (!card) continue
+      const flash = clamp01(state.thunderFlash) * clamp01(strike.alpha)
       ctx.save()
-      ctx.beginPath()
-      ctx.rect(card.x, card.y, card.width, card.height)
-      ctx.clip()
+      if (flash > .015) {
+        const radius = Math.max(28, Math.min(132, state.width * .23))
+        const wash = ctx.createRadialGradient(strike.x, strike.y, 0, strike.x, strike.y, radius)
+        wash.addColorStop(0, 'rgba(182,205,250,.32)')
+        wash.addColorStop(.48, 'rgba(129,154,226,.13)')
+        wash.addColorStop(1, 'rgba(129,154,226,0)')
+        ctx.globalAlpha = flash * .54
+        ctx.fillStyle = wash
+        ctx.fillRect(strike.x - radius, strike.y - radius, radius * 2, radius * 2)
+      }
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
-      ctx.strokeStyle = '#879db8'
-      ctx.lineWidth = 4
-      ctx.globalAlpha = Math.min(.26, Math.max(0, strike.alpha) * .29)
+      ctx.strokeStyle = '#8299d3'
+      ctx.lineWidth = 5
+      ctx.globalAlpha = clamp01(strike.alpha) * .28
       ctx.beginPath()
       for (const branch of strike.paths) drawPath(ctx, branch)
       ctx.stroke()
-      ctx.strokeStyle = '#dbe8f8'
-      ctx.globalAlpha = Math.min(.54, Math.max(0, strike.alpha) * .59)
-      ctx.lineWidth = 1.15
+      ctx.strokeStyle = '#dce8ff'
+      ctx.globalAlpha = clamp01(strike.alpha) * .68
+      ctx.lineWidth = 1.35
       ctx.stroke()
       ctx.restore()
     }
@@ -609,36 +786,43 @@ export function createWeatherEffectRenderer() {
 
   function drawStillPrecipitation(ctx: CanvasRenderingContext2D, state: WeatherEffectSimulationState) {
     const { width, height, quality, weather, visualSeed } = state
-    const { type, appearance } = weather
-    const kind = type === 'thunderstorm' ? 'rain' : type
-    if (kind !== 'rain' && kind !== 'snow' && kind !== 'sleet' && kind !== 'hail' && kind !== 'dust' && kind !== 'wind') return
-    const strength = kind === 'rain' ? appearance?.rainRate
-      : kind === 'snow' ? appearance?.snowRate
-        : kind === 'sleet' ? Math.max(appearance?.rainRate ?? 0, appearance?.snowRate ?? 0)
-          : kind === 'hail' ? appearance?.hailRate : kind === 'dust' ? appearance?.dustRate : appearance?.windSpeed
+    const { type, appearance, intensity } = weather
     const cap = quality === 'low' ? 12 : quality === 'medium' ? 18 : 26
-    const count = Math.round(cap * (.31 + .69 * clamp01(strength ?? weather.intensity)))
-    for (let i = 0; i < count; i += 1) {
-      const n = (visualSeed & 0x7fff) + i * 7
-      const x = width * (.05 + seeded(n + 621) * .91)
-      const y = height * (.055 + seeded(n + 751) * .86)
-      const r = .58 + seeded(n + 318) * 1.08
-      ctx.globalAlpha = .11 + seeded(n + 103) * .25
-      if (kind === 'rain' || (kind === 'sleet' && i % 2 === 0) || kind === 'wind') {
-        ctx.strokeStyle = kind === 'wind' ? '#a4cdd4' : '#99cde5'
-        ctx.lineWidth = Math.min(1.1, r * .7)
-        ctx.beginPath()
-        ctx.moveTo(x, y)
-        ctx.lineTo(x - r * (kind === 'wind' ? 7 : 1.7), y + r * (kind === 'wind' ? .7 : 6.9))
-        ctx.stroke()
-      } else {
-        ctx.fillStyle = kind === 'dust' ? '#dbac73' : '#e5f4fd'
-        ellipse(ctx, x, y, r * (kind === 'hail' ? 1.35 : 1), r * (kind === 'dust' ? .62 : .84))
-        ctx.fill()
-        if (kind === 'hail') {
-          ctx.strokeStyle = '#88b1d5'
-          ctx.lineWidth = .7
+    const channels = [
+      ['rain', appearance?.rainRate ?? (type === 'rain' || type === 'thunderstorm' || type === 'sleet' ? intensity : 0)],
+      ['snow', appearance?.snowRate ?? (type === 'snow' || type === 'sleet' ? intensity : 0)],
+      ['hail', appearance?.hailRate ?? (type === 'hail' ? intensity : 0)],
+      ['dust', appearance?.dustRate ?? (type === 'dust' ? intensity : 0)],
+      ['wind', appearance?.windSpeed ?? (type === 'wind' ? intensity : 0)],
+    ] as const
+    const active = channels.filter(([, strength]) => strength > .001)
+    const perChannel = Math.ceil(cap / Math.max(1, active.length))
+    for (const [kind, strength] of active) {
+      const count = Math.max(1, Math.round(clamp01(strength) * perChannel))
+      for (let i = 0; i < count; i += 1) {
+        const n = (visualSeed & 0x7fff) + i * 7 + kind.charCodeAt(0) * 31
+        const x = width * (.05 + seeded(n + 621) * .91)
+        const y = height * (.055 + seeded(n + 751) * .86)
+        const r = .58 + seeded(n + 318) * 1.08
+        ctx.globalAlpha = .11 + seeded(n + 103) * .25
+        if (kind === 'rain' || kind === 'wind') {
+          ctx.strokeStyle = kind === 'wind' ? '#a4cdd4' : '#99cde5'
+          ctx.lineWidth = Math.min(1.1, r * .7)
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(x - r * (kind === 'wind' ? 7 : 1.7), y + r * (kind === 'wind' ? .7 : 6.9))
           ctx.stroke()
+        } else if (kind === 'snow') {
+          drawSnowCrystal(ctx, x, y, r * 1.3, i, seeded(n) * TAU)
+        } else {
+          ctx.fillStyle = kind === 'dust' ? '#dbac73' : '#e5f4fd'
+          ellipse(ctx, x, y, r * (kind === 'hail' ? 1.35 : 1), r * (kind === 'dust' ? .62 : .84))
+          ctx.fill()
+          if (kind === 'hail') {
+            ctx.strokeStyle = '#88b1d5'
+            ctx.lineWidth = .7
+            ctx.stroke()
+          }
         }
       }
     }
@@ -662,7 +846,7 @@ export function createWeatherEffectRenderer() {
       drawWater(ctx, state, time)
       drawWetDetails(ctx, state)
       if (!state.reducedMotion) {
-        for (const particle of state.particles) drawParticle(ctx, particle)
+        for (const particle of state.particles) drawParticle(ctx, particle, time)
         drawVortex(ctx, state, time)
       } else drawStillPrecipitation(ctx, state)
       drawImpact(ctx, state)

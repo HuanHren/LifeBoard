@@ -204,3 +204,27 @@ describe('public normalized composition', () => {
     })
   })
 })
+
+
+it('keeps explicit zero cloud cover and independent mixed channels in a rain preview', () => {
+  const rain = makeWeatherEffectPreset('rain', .8)
+  const mixed = withWeatherEffectsConfig(rain, {
+    cloudCover: 0, cloudDensity: 1, fogDensity: .6,
+    rainRate: .4, snowRate: .3, dustRate: .2, hailRate: .1,
+  })
+  expect(mixed.type).toBe('rain')
+  expect(mixed.appearance).toMatchObject({
+    cloudCover: 0, cloudDensity: 1, fogDensity: .6,
+    rainRate: .4, snowRate: .3, dustRate: .2, hailRate: .1,
+  })
+  expect(rain.appearance?.cloudCover).toBeGreaterThan(0)
+})
+
+it('treats malformed visibility units as unknown rather than throwing or fabricating a measurement', () => {
+  const source = forecast(3, { visibility: 10 })
+  const effect = weatherEffectFromForecast({
+    ...source, units: { ...source.units, visibility: 34 as unknown as string },
+  })
+  expect(effect.visibility).toBe(0)
+  expect(effect.appearance?.visibility).toBe(1)
+})

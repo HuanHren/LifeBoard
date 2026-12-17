@@ -124,7 +124,7 @@ const details = computed<WeatherDetailItem[]>(() => {
       </p>
     </div>
 
-    <dl class="mt-4 grid grid-cols-3 gap-2 sm:gap-3 xl:grid-cols-3">
+    <dl class="mt-4 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:gap-3 xl:grid-cols-2 min-[88rem]:grid-cols-3">
       <WeatherDetailCard
         v-for="item in details"
         :key="item.id"

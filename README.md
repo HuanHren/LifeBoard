@@ -69,9 +69,9 @@ Backup files are generated locally. Translation source export contains only stat
 
 ## Weather Effects
 
-The Weather page has two distinct modes. **Follow forecast** uses the forecast already displayed to choose a visual scene. **Simulation preview** lets you choose a named preset (such as Few clouds, Torrential rain, Blizzard, or Clear night), adjust intensity, and open **Advanced effects** to tune individual layers. The preview does not change the city, provider, forecast, or stored data. Its water, ice, dust, and snow exist only on the display; the drain and reset controls clear those visual effects.
+The Weather page shows the current conditions first. Open **Weather Lab** to change **Follow forecast** or **Simulation preview**, choose a named preset (such as Torrential rain or Clear night), and tune individual layers under **Advanced effects**. These controls do not change the city, provider, forecast, or stored data. The weather sounds stay off unless you enable them. The separate drain button remains available on the Weather page whenever there is meltwater, accumulated water, or snow.
 
-Sky, cloud layers, particles, rainwater, ice, and lightning are drawn locally with CSS and Canvas, with no bitmap weather backgrounds. Sound is synthesized locally and stays off until you enable it. The motion-quality menu can turn the overlay off. Reduced motion keeps a still weather scene; high-contrast settings retain native content and controls without a decorative overlay.
+Sky, cloud layers, precipitation, water refraction, and lightning are drawn locally with CSS and Canvas, with no bitmap weather backgrounds. Underwater distortion and lightning cracks affect decorative layers only; forecast text, buttons, and card layout stay intact. Sound is synthesized locally. The motion-quality menu can turn the overlay off. Reduced motion keeps a still weather scene; high-contrast settings retain native content and controls without a decorative overlay.
 
 Browser regression uses a loopback-only, explicitly flagged build and synthetic forecasts. The normal production build does not expose the QA controller:
 

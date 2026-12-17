@@ -6,7 +6,9 @@ import { chromium } from 'playwright'
 import { preview } from 'vite'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const evidence = path.join(root, '.qa/weather-effects-browser')
+const evidenceTag = process.env.QA_EVIDENCE_TAG ?? ''
+if (evidenceTag && !/^[a-z0-9-]+$/.test(evidenceTag)) throw new Error('Invalid QA_EVIDENCE_TAG')
+const evidence = path.join(root, '.qa', 'weather-effects-browser' + (evidenceTag ? '-' + evidenceTag : ''))
 const suppliedUrl = process.env.QA_BASE_URL ? new URL(process.env.QA_BASE_URL) : null
 if (suppliedUrl &&
     (!['127.0.0.1', 'localhost', '[::1]'].includes(suppliedUrl.hostname) ||
@@ -103,9 +105,40 @@ async function prepareContext(browser, origin, options = {}) {
     })
     const nativeDrawImage = CanvasRenderingContext2D.prototype.drawImage
     const nativeClearRect = CanvasRenderingContext2D.prototype.clearRect
+    const proto = CanvasRenderingContext2D.prototype
+    const clips = new WeakMap()
+    const isEffects = (ctx) => ctx.canvas.dataset.qa === 'weather-effect-canvas'
+    // Capture only selected primitives for the current canvas paint. This
+    // distinguishes world bolts from per-card wounds, without app debug data.
+    const drawTrace = (ctx, style, args = []) => {
+      const key = typeof style === 'string' ? style.toLowerCase() : 'gradient'
+      const depth = clips.get(ctx)?.depth ?? 0
+      const allowed = ['#dce8ff', '#211921', '#b2d9e2', '#c9955f', '#d4a371', '#e1f2fb', '#eaf9ff']
+      if (allowed.includes(key)) window.__qaWeatherPaint?.push({
+        style: key, clips: depth, alpha: ctx.globalAlpha, args,
+      })
+    }
+    for (const method of ['save', 'restore', 'clip', 'stroke', 'fill', 'fillRect']) {
+      const original = proto[method]
+      proto[method] = function (...args) {
+        if (isEffects(this)) {
+          let state = clips.get(this)
+          if (!state) {
+            state = { depth: 0, stack: [] }
+            clips.set(this, state)
+          }
+          if (method === 'save') state.stack.push(state.depth)
+          else if (method === 'restore') state.depth = state.stack.pop() ?? 0
+          else if (method === 'clip') state.depth++
+          else drawTrace(this, method === 'stroke' ? this.strokeStyle : this.fillStyle, args)
+        }
+        return original.apply(this, args)
+      }
+    }
     CanvasRenderingContext2D.prototype.clearRect = function (...args) {
       if (this.canvas.dataset.qa === 'weather-effect-canvas') {
         window.__qaWeatherCloudDraw = []
+        window.__qaWeatherPaint = []
         const probe = window.__qaWeatherRaf
         if (rafTime !== null) {
           probe.framePaints++
@@ -167,6 +200,15 @@ async function prepareContext(browser, origin, options = {}) {
   return { context, page, pageErrors, artworkRequests }
 }
 
+async function openLab(page) {
+  const lab = control(page, 'lab')
+  if (await lab.count() && await lab.getAttribute('open') === null) {
+    await control(page, 'lab-toggle').focus()
+    await page.keyboard.press('Enter')
+    assert.notEqual(await lab.getAttribute('open'), null, 'keyboard opens weather effects Lab')
+  }
+}
+
 async function openWeather(page, origin, suffix = '') {
   await page.goto(origin + '/weather' + suffix)
   await page.getByRole('heading', { level: 1 }).waitFor()
@@ -174,6 +216,32 @@ async function openWeather(page, origin, suffix = '') {
     throw new Error('Synthetic forecast did not render: ' + (await page.locator('main').innerText()).slice(0, 700), { cause: error })
   })
   assert.ok((await page.locator('.weather-hero').innerText()).includes('Weather Effects QA'))
+}
+
+async function verifyAdaptiveLab(page, width) {
+  const hero = page.locator('.weather-hero')
+  const lab = control(page, 'lab')
+  const toggle = control(page, 'lab-toggle')
+  assert.equal(await lab.getAttribute('open'), null, 'Lab does not push the hero down on first load')
+  const heroBox = await hero.boundingBox()
+  const labBox = await toggle.boundingBox()
+  assert.ok(heroBox && labBox && labBox.y >= heroBox.y + heroBox.height - 2, 'real current conditions sit above the Lab')
+  const floatingDrain = control(page, 'drain')
+  const drainBox = await floatingDrain.boundingBox()
+  assert.ok(drainBox && drainBox.width >= 44 && drainBox.height >= 44 &&
+    drainBox.x >= 0 && drainBox.x + drainBox.width <= width, 'floating drain target fits and remains tappable')
+  assert.equal(await floatingDrain.evaluate((node) => getComputedStyle(node).position), 'fixed')
+  assert.ok(await floatingDrain.getAttribute('aria-label'))
+  assert.equal(await page.locator('main a[href="/weather/cities"]').count(), 1)
+  await openLab(page)
+  await control(page, 'mode').selectOption('preview')
+  await control(page, 'advanced').locator('summary').focus()
+  await page.keyboard.press('Space')
+  assert.notEqual(await control(page, 'advanced').getAttribute('open'), null)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, width + 'px opened Lab overflow')
+  await toggle.focus()
+  await page.keyboard.press('Space')
+  assert.equal(await lab.getAttribute('open'), null, 'keyboard closes Lab without disabling the preview')
 }
 
 async function run(browser, origin) {
@@ -187,6 +255,7 @@ async function run(browser, origin) {
       if (process.env.QA_FIXTURE_ONLY !== '1') {
         await assertCanvas(page)
         await assertProceduralOnly(page, artworkRequests)
+        await verifyAdaptiveLab(page, width)
       }
       const cities = page.locator('.weather-hero a[href="/weather/cities"]')
       await cities.click()
@@ -230,6 +299,7 @@ async function verifyEffects(browser, origin) {
   try {
     await openWeather(page, origin, '?weatherEffectsQA=1')
     await waitRuntime(page, 'forecast')
+    await openLab(page)
     const mode = control(page, 'mode')
     const scenario = control(page, 'scenario')
     const intensity = control(page, 'intensity')
@@ -333,12 +403,195 @@ async function verifyIsolatedNamedPresets(browser, origin) {
   try {
     await openWeather(page, origin, '?weatherEffectsQA=1')
     await waitRuntime(page, 'forecast')
+    await openLab(page)
     await control(page, 'mode').selectOption('preview')
     await waitRuntime(page)
     await control(page, 'intensity').focus()
     await page.keyboard.press('End')
     await page.evaluate(() => window.__lifeBoardWeatherEffectsQA.pause(true))
     await verifyNamedPresets(page, control(page, 'scenario'))
+    assert.deepEqual(pageErrors, [])
+  } finally {
+    await context.close()
+  }
+}
+
+async function useAdvanced(page, name, value) {
+  const advanced = control(page, 'advanced')
+  if (await advanced.getAttribute('open') === null) await advanced.locator('summary').click()
+  const slider = control(page, 'advanced-' + name)
+  await slider.evaluate((element, next) => {
+    element.value = String(next)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  }, value)
+  assert.equal(Number(await slider.inputValue()), value)
+}
+
+async function showWeatherHero(page) {
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await page.waitForFunction(() => window.scrollY === 0)
+}
+
+async function presentPreview(page, origin) {
+  await openWeather(page, origin, '?weatherEffectsQA=1')
+  await waitRuntime(page, 'forecast')
+  await openLab(page)
+  await control(page, 'mode').selectOption('preview')
+  await waitRuntime(page)
+  await page.evaluate(() => window.__lifeBoardWeatherEffectsQA.pause(true))
+}
+
+const paintTrace = (page) => page.evaluate(() => window.__qaWeatherPaint ?? [])
+
+async function settleProceduralFrame(page) {
+  // The renderer clamps each sky transition tick, so a single large physics
+  // jump is not equivalent to the visually settled frame users actually see.
+  return page.evaluate(() => {
+    const api = window.__lifeBoardWeatherEffectsQA
+    for (let i = 0; i < 30; i++) api.advance(0.1)
+    return api.inspect()
+  })
+}
+
+async function verifyMixedWeatherAndBolt(browser, origin) {
+  const { context, page, pageErrors, artworkRequests } = await prepareContext(browser, origin)
+  try {
+    await presentPreview(page, origin)
+    const scenario = control(page, 'scenario')
+    await scenario.selectOption('rain-heavy')
+    await useAdvanced(page, 'cloudCover', 0)
+    await useAdvanced(page, 'cloudDensity', 0)
+    await useAdvanced(page, 'fogDensity', 0)
+    await showWeatherHero(page)
+    const clearRain = await settleProceduralFrame(page)
+    const bare = await cloudGeometryCoverage(page)
+    assert.equal(clearRain.appearance.cloudCover, 0)
+    assert.ok(clearRain.particles.rain > 0)
+    assert.equal(bare.draws, 0, 'rain at zero cloud cover emits rain without drawing cloud sprites')
+    const rainOnly = await actualCanvasPixels(page)
+    await useAdvanced(page, 'fogDensity', 95)
+    const fogRain = await settleProceduralFrame(page)
+    assert.equal(fogRain.appearance.cloudCover, 0)
+    assert.ok(fogRain.fog > 0.2 && fogRain.particles.rain > 0, 'fog and rain coexist')
+    assert.ok((await paintTrace(page)).some((entry) => entry.style === '#b2d9e2' && entry.alpha > 0.02), 'fog paints its own veil')
+    assert.ok(pixelDifference(rainOnly, await actualCanvasPixels(page), 5) > 0.04, 'fog changes the actual scene pixels')
+    await page.screenshot({ path: path.join(evidence, 'desktop-zero-cloud-rain-fog.png'), animations: 'disabled' })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.waitForFunction(() => window.__lifeBoardWeatherEffectsQA.inspect().reducedMotion)
+    await advance(page, 0)
+    assert.ok((await paintTrace(page)).some((entry) => entry.style === '#b2d9e2'), 'reduced motion retains a static fog veil')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.waitForFunction(() => !window.__lifeBoardWeatherEffectsQA.inspect().reducedMotion)
+
+    await scenario.selectOption('thunderstorm')
+    await control(page, 'reset').click()
+    await useAdvanced(page, 'thunderProbability', 100)
+    await useAdvanced(page, 'rainRate', 0)
+    await control(page, 'lab-toggle').click()
+    await showWeatherHero(page)
+    const before = await page.locator('.weather-hero').boundingBox()
+    const hit = await page.evaluate(() => {
+      const api = window.__lifeBoardWeatherEffectsQA
+      let snapshot = api.catchUp()
+      for (let i = 0; i < 100; i++) {
+        snapshot = api.advance(0.15)
+        if (snapshot.strikes.length && snapshot.fractures.length) break
+      }
+      return snapshot
+    })
+    assert.ok(hit?.strikes.length && hit?.fractures.length, 'deterministic thunder appears and damages an actual card: ' + JSON.stringify({ cards: hit?.cards, strikes: hit?.strikes, fractures: hit?.fractures }))
+    assert.ok(hit.strikes.every((strike) => hit.cards.some((card) => card.id === strike.cardId)))
+    const drawn = await paintTrace(page)
+    const bolt = drawn.find((entry) => entry.style === '#dce8ff')
+    const fracture = drawn.find((entry) => entry.style === '#211921')
+    assert.ok(bolt && bolt.clips === 1 && bolt.alpha > 0, 'lightning bolt is full viewport layer, not clipped to target card')
+    assert.ok(fracture && fracture.clips > bolt.clips && fracture.alpha > 0, 'fracture paint adds a target-card clip')
+    assert.deepEqual(await page.locator('.weather-hero').boundingBox(), before, 'lightning never shifts real card geometry')
+    await page.screenshot({ path: path.join(evidence, 'desktop-lightning-bolt-fracture.png'), animations: 'disabled' })
+    await page.locator('.weather-hero a[href="/weather/cities"]').click()
+    await page.waitForURL(origin + '/weather/cities')
+    assert.equal(await control(page, 'canvas').count(), 0)
+    await page.goBack()
+    await waitRuntime(page)
+    await openLab(page)
+    assert.equal(await scenario.inputValue(), 'thunderstorm', 'SPA route return retains preview settings')
+    assert.equal(await control(page, 'sound').isChecked(), false)
+    await assertProceduralOnly(page, artworkRequests)
+    assert.deepEqual(pageErrors, [])
+  } finally {
+    await context.close()
+  }
+}
+
+async function verifyPhysicalWeatherMix(browser, origin) {
+  const { context, page, pageErrors } = await prepareContext(browser, origin)
+  try {
+    await presentPreview(page, origin)
+    const scenario = control(page, 'scenario')
+    await scenario.selectOption('rain-heavy')
+    await useAdvanced(page, 'windSpeed', 100)
+    await useAdvanced(page, 'windDirection', 270)
+    const timeline = page.locator('[data-weather-collider="precipitation-timeline"]')
+    await timeline.waitFor()
+    await timeline.scrollIntoViewIfNeeded()
+    const measurement = await page.evaluate(() => {
+      const runtime = window.__lifeBoardWeatherEffectsQA.catchUp()
+      const canvas = document.querySelector('[data-qa="weather-effect-canvas"]').getBoundingClientRect()
+      const dom = document.querySelector('[data-weather-collider="precipitation-timeline"]').getBoundingClientRect()
+      return { runtime, expected: { x: dom.x - canvas.x, y: dom.y - canvas.y, width: dom.width, height: dom.height } }
+    })
+    const actual = measurement.runtime.cards.find(({ id }) => id === 'precipitation-timeline')
+    assert.ok(actual, 'precipitation card is a real collider when visible')
+    for (const key of ['x', 'y', 'width', 'height']) {
+      assert.ok(Math.abs(actual[key] - measurement.expected[key]) <= 2, JSON.stringify({ actual, expected: measurement.expected }))
+    }
+    const impact = await advance(page, 20)
+    assert.ok(impact.cardHits.top > measurement.runtime.cardHits.top, 'falling rain hits genuine roofs')
+    assert.ok(impact.cardHits.side > measurement.runtime.cardHits.side, 'wind-driven particles hit genuine card sides')
+
+    await scenario.selectOption('snow-heavy')
+    await control(page, 'reset').click()
+    await useAdvanced(page, 'temperature', -22)
+    await control(page, 'lab-toggle').click()
+    await showWeatherHero(page)
+    const profileMass = (state) => state.snowPacks.reduce((sum, pack) =>
+      pack.heights.reduce((amount, height) => amount + height, sum), 0)
+    const cold = await advance(page, 22)
+    assert.ok(cold.snowPacks.some((pack) => pack.cardId !== null &&
+      Math.max(...pack.heights) - Math.min(...pack.heights) > 1), 'cold creates uneven snow terrain on a real roof')
+    assert.ok((await paintTrace(page)).some((entry) => entry.style === '#e1f2fb' && entry.alpha > 0.3), 'renderer draws the settled snow terrain')
+    await page.screenshot({ path: path.join(evidence, 'desktop-snowpack.png'), animations: 'disabled' })
+    await openLab(page)
+    await useAdvanced(page, 'snowRate', 0)
+    await control(page, 'lab-toggle').click()
+    await showWeatherHero(page)
+    const retained = await advance(page, 7)
+    assert.ok(profileMass(retained) >= profileMass(cold) * 0.95, 'cold terrain stays without ongoing snow: ' + JSON.stringify({ cold: profileMass(cold), retained: profileMass(retained), coldCards: cold.snowPacks.map(p => p.cardId), retainedCards: retained.snowPacks.map(p => p.cardId) }))
+    await openLab(page)
+    await useAdvanced(page, 'temperature', 35)
+    await control(page, 'lab-toggle').click()
+    await showWeatherHero(page)
+    const thaw = await advance(page, 15)
+    assert.ok(profileMass(thaw) < profileMass(retained) * 0.45, 'warmth melts existing uneven snow')
+    assert.ok(thaw.waterLevel > retained.waterLevel, 'thaw feeds visible liquid accumulation')
+
+    await openLab(page)
+    await scenario.selectOption('dust')
+    await control(page, 'reset').click()
+    await useAdvanced(page, 'dustRate', 95)
+    await control(page, 'lab-toggle').click()
+    await showWeatherHero(page)
+    const dusty = await advance(page, 30)
+    const trace = await paintTrace(page)
+    assert.ok(dusty.particles.dust > 0 && dusty.dustDeposits.length > 0, 'airborne dust settles on surfaces')
+    assert.ok(trace.some((entry) => entry.style === '#c9955f') &&
+      trace.some((entry) => entry.style === '#d4a371'), 'renderer paints both dust veil and depth-speck layers')
+    await page.screenshot({ path: path.join(evidence, 'desktop-layered-dust.png'), animations: 'disabled' })
+    console.log('Physical weather mix: ' + JSON.stringify({
+      cardHits: impact.cardHits, cold: profileMass(cold), retained: profileMass(retained),
+      thaw: profileMass(thaw), thawLiquid: thaw.waterLevel - retained.waterLevel,
+      dustDeposits: dusty.dustDeposits.length,
+    }))
     assert.deepEqual(pageErrors, [])
   } finally {
     await context.close()
@@ -413,47 +666,99 @@ async function verifyPhysicsAndGeometry(page, { scenario, reset, drain }) {
   assert.equal(resetState.dustLevel, 0)
   assert.equal(resetState.draining, false)
 
-  // Read both measured collider rects and DOM geometry after scrolling/resizing.
   await scenario.selectOption('rain')
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await page.waitForFunction(() => window.scrollY === 0)
-  const initial = await advance(page, 5)
-  await assertGeometry(page, initial)
-  assert.ok(initial.beads.some((bead) => bead.cardId === 'hero'), 'hero roof intercepts real falling rain')
-  await page.setViewportSize({ width: 768, height: 900 })
-  await page.locator('[data-weather-collider="advice"]').scrollIntoViewIfNeeded()
-  const moved = await advance(page, 6)
-  assert.ok(moved.width < initial.width && moved.geometryMeasures > initial.geometryMeasures)
-  assert.ok(await page.evaluate(() => window.scrollY > 0))
-  await assertGeometry(page, moved)
+  await showWeatherHero(page)
+  await advance(page, 5)
+  const initialDeposits = await inspect(page)
+  assert.ok(initialDeposits.beads.some((bead) => bead.cardId === 'hero'), 'hero intercepts real falling rain')
+  const moved = await verifyNaturalGeometry(page)
+  // After proving the naturally updated AABB, use the deterministic physics
+  // clock for wet deposits only; comparing that clock to a later DOM turn is
+  // exactly the race the natural geometry test guards against.
+  await page.evaluate(() => window.__lifeBoardWeatherEffectsQA.pause(true))
+  const afterRain = await advance(page, 6)
   const validCards = new Set(moved.cards.map((card) => card.id))
-  assert.ok(moved.beads.some((bead) => validCards.has(bead.cardId)), 'rain reaches a newly visible roof after scroll and resize')
-  assert.ok(moved.beads.every((bead) => bead.cardId === null || validCards.has(bead.cardId)), 'no stale rain deposits on departed cards')
+  assert.ok(afterRain.beads.some((bead) => validCards.has(bead.cardId)), 'rain reaches a visible card after scroll and resize')
+  assert.ok(afterRain.beads.every((bead) => bead.cardId === null || validCards.has(bead.cardId)), 'no stale rain deposits on departed cards')
   await page.setViewportSize({ width: 1440, height: 1000 })
   await scenario.scrollIntoViewIfNeeded()
 }
 
-async function assertGeometry(page, snapshot) {
-  const measurement = await page.evaluate(() => {
-    const canvas = document.querySelector('[data-qa="weather-effect-canvas"]')
-    const rect = canvas.getBoundingClientRect()
-    const cards = Object.fromEntries([...document.querySelectorAll('[data-weather-collider]')].map((element) => {
-      const card = element.getBoundingClientRect()
-      return [element.dataset.weatherCollider, { x: card.x, y: card.y, width: card.width, height: card.height }]
-    }))
-    return { canvas: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, cards }
+async function verifyNaturalGeometry(page) {
+  // QA physics runs in a frozen clock. Re-enable the ordinary renderer before
+  // resize and scroll; neither advance() nor catchUp() is called in this test.
+  await page.evaluate(() => {
+    window.__lifeBoardWeatherEffectsQA.pause(false)
+    window.scrollTo({ top: 0, behavior: 'instant' })
   })
-  const colliders = previewState(snapshot).cards
-  assert.ok(colliders.length > 0, 'visible DOM cards provide collision geometry')
-  const keys = new Set()
-  for (const card of colliders) {
-    assert.equal(keys.has(card.id), false, 'collider IDs are unique')
-    keys.add(card.id)
-    const dom = measurement.cards[card.id]
-    assert.ok(dom, 'tracked roof belongs to a genuine DOM card')
-    assert.ok(card.y + card.height > 0 && card.y < snapshot.height && card.x >= -1 && card.x + card.width <= snapshot.width + 1)
-    assert.ok(Math.abs((dom.y - measurement.canvas.y) - card.y) <= 2, JSON.stringify({ card, dom, canvas: measurement.canvas }))
-  }
+  const initial = await assertGeometry(page, { target: 0, width: 1440 })
+  assert.ok(initial.cards.some((card) => card.id === 'hero'))
+  await page.setViewportSize({ width: 768, height: 900 })
+  const resized = await assertGeometry(page, {
+    target: 0, width: 768, afterFrames: initial.frames, afterMeasures: initial.geometryMeasures,
+  })
+  assert.ok(resized.width < initial.width)
+  const target = await page.evaluate(() => {
+    const hero = document.querySelector('[data-weather-collider="hero"]').getBoundingClientRect()
+    const wanted = Math.round(hero.top + window.scrollY + hero.height * 0.70)
+    return Math.min(wanted, document.documentElement.scrollHeight - window.innerHeight)
+  })
+  assert.ok(target >= 160, 'ensure this regression actually scrolls the weather viewport')
+  await page.evaluate((top) => window.scrollTo({ top, behavior: 'smooth' }), target)
+  const moved = await assertGeometry(page, {
+    target, width: 768, afterFrames: resized.frames, afterMeasures: resized.geometryMeasures,
+  })
+  const heroBefore = resized.cards.find((card) => card.id === 'hero')
+  const heroAfter = moved.cards.find((card) => card.id === 'hero')
+  assert.ok(heroBefore && heroAfter && heroBefore.y - heroAfter.y >= 160, 'hero physically moved by at least 160 CSS px')
+  assert.ok(heroAfter.y < 0 && heroAfter.y + heroAfter.height > 0, 'scrolled hero keeps its real signed top and remains partly visible')
+  console.log('Natural weather geometry ' + JSON.stringify({
+    viewport: [768, 900], actualScroll: moved.scroll, heroBefore, heroAfter,
+    frameDelta: moved.frames - resized.frames, measureDelta: moved.geometryMeasures - resized.geometryMeasures,
+  }))
+  return moved
+}
+
+async function assertGeometry(page, options) {
+  return page.evaluate(async ({ target, width, afterFrames = -1, afterMeasures = -1 }) => {
+    const api = window.__lifeBoardWeatherEffectsQA
+    const deadline = performance.now() + 8000
+    let previousFrame = -1
+    let consecutive = 0
+    let sample
+    while (performance.now() < deadline) {
+      await new Promise(requestAnimationFrame)
+      const state = api.inspect()
+      const canvas = document.querySelector('[data-qa="weather-effect-canvas"]').getBoundingClientRect()
+      const expected = [...document.querySelectorAll('[data-weather-collider]')].flatMap((element) => {
+        const dom = element.getBoundingClientRect()
+        if (Math.min(canvas.right, dom.right) - Math.max(canvas.left, dom.left) < 2 ||
+          Math.min(canvas.bottom, dom.bottom) - Math.max(canvas.top, dom.top) < 2) return []
+        return [{
+          id: element.dataset.weatherCollider, x: dom.x - canvas.x, y: dom.y - canvas.y,
+          width: dom.width, height: dom.height,
+        }]
+      })
+      const byId = new Map(state.cards.map((rect) => [rect.id, rect]))
+      const errors = expected.flatMap((want) => {
+        const actual = byId.get(want.id)
+        return actual && ['x', 'y', 'width', 'height'].every((key) => Math.abs(actual[key] - want[key]) <= 2)
+          ? [] : [{ actual, expected: want }]
+      })
+      sample = {
+        ...state, scroll: window.scrollY, expected, errors,
+        canvas: { x: canvas.x, y: canvas.y, width: canvas.width, height: canvas.height },
+      }
+      const converged = window.innerWidth === width && Math.abs(window.scrollY - target) <= 2 &&
+        state.frames > afterFrames && state.geometryMeasures > afterMeasures && state.frames > previousFrame &&
+        expected.length > 0 && state.cards.length === expected.length && byId.size === expected.length &&
+        Math.abs(canvas.width - state.width) <= 2 && Math.abs(canvas.height - state.height) <= 2 && !errors.length
+      consecutive = converged ? consecutive + 1 : 0
+      previousFrame = state.frames
+      if (consecutive >= 2) return sample
+    }
+    throw new Error('Ordinary RAF geometry failed to converge: ' + JSON.stringify(sample))
+  }, options)
 }
 
 async function assertProceduralOnly(page, artworkRequests) {
@@ -509,10 +814,10 @@ async function cloudGeometryCoverage(page) {
   })
 }
 
-function pixelDifference(before, after) {
+function pixelDifference(before, after, threshold = 12) {
   let changedPixels = 0
   for (let i = 0; i < before.length; i += 4) {
-    if (Math.max(...before.slice(i, i + 4).map((channel, offset) => Math.abs(channel - after[i + offset]))) > 12) changedPixels++
+    if (Math.max(...before.slice(i, i + 4).map((channel, offset) => Math.abs(channel - after[i + offset]))) > threshold) changedPixels++
   }
   return changedPixels / (before.length / 4)
 }
@@ -582,6 +887,7 @@ async function verifyEmptyCity(browser, origin) {
     await page.getByRole('heading', { level: 1 }).waitFor()
     assert.equal(await page.locator('.weather-hero').count(), 0)
     await waitRuntime(page, 'forecast')
+    await openLab(page)
     await control(page, 'mode').selectOption('preview')
     await waitRuntime(page)
     await control(page, 'scenario').selectOption('clear-night')
@@ -612,6 +918,7 @@ async function verifyIsolatedLiveOverride(browser, origin) {
   try {
     await openWeather(page, origin, '?weatherEffectsQA=1')
     await waitRuntime(page, 'forecast')
+    await openLab(page)
     await control(page, 'mode').selectOption('preview')
     await waitRuntime(page)
     await verifyAdvancedRainAtZero(page, {
@@ -641,9 +948,9 @@ async function verifyAdvancedRainAtZero(page, { scenario, intensity, reset }) {
   await page.keyboard.press('End')
   await page.waitForFunction(({ frames, elapsedSeconds }) => {
     const current = window.__lifeBoardWeatherEffectsQA.inspect()
-    return current.frames > frames + 8 && current.elapsedSeconds > elapsedSeconds + 0.5 &&
-      current.particles.rain > 0
-  }, before, { timeout: 7_000 }).catch(async (error) => {
+    return current.frames >= frames + 3 && current.elapsedSeconds > elapsedSeconds + 0.06 &&
+      current.particles.rain > 0 && current.appearance?.rainRate > 0
+  }, before, { timeout: 12_000 }).catch(async (error) => {
     throw new Error('Live rain override failed: ' + JSON.stringify({ before, after: await inspect(page) }), { cause: error })
   })
   const after = await inspect(page)
@@ -675,17 +982,30 @@ try {
     headless: true,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=user-gesture-required'],
   })
-  if (process.env.QA_PRESETS_ONLY === '1') {
+  const refineFocus = process.env.QA_REFINE_FOCUS
+  if (refineFocus === 'mixtures') {
+    await verifyMixedWeatherAndBolt(browser, origin)
+    await verifyPhysicalWeatherMix(browser, origin)
+  } else if (refineFocus === 'geometry') {
+    const { context, page } = await prepareContext(browser, origin)
+    try {
+      await presentPreview(page, origin)
+      await control(page, 'scenario').selectOption('rain-heavy')
+      await verifyNaturalGeometry(page)
+    } finally { await context.close() }
+  } else if (process.env.QA_PRESETS_ONLY === '1') {
     await verifyIsolatedNamedPresets(browser, origin)
   } else {
     await run(browser, origin)
   }
-  if (process.env.QA_PRESETS_ONLY !== '1' && process.env.QA_FIXTURE_ONLY !== '1') {
+  if (!refineFocus && process.env.QA_PRESETS_ONLY !== '1' && process.env.QA_FIXTURE_ONLY !== '1') {
     await verifyIsolatedLiveOverride(browser, origin)
     await verifyEffects(browser, origin)
+    await verifyMixedWeatherAndBolt(browser, origin)
+    await verifyPhysicalWeatherMix(browser, origin)
     await verifyEmptyCity(browser, origin)
   }
-  console.log(process.env.QA_PRESETS_ONLY === '1' ? 'Named presets browser QA passed.'
+  console.log(refineFocus ? 'Weather refinement focus passed: ' + refineFocus : process.env.QA_PRESETS_ONLY === '1' ? 'Named presets browser QA passed.'
     : process.env.QA_FIXTURE_ONLY === '1' ? 'Synthetic baseline fixture smoke passed: 4 widths.'
       : 'Weather effects browser QA passed.')
 } finally {

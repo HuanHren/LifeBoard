@@ -39,6 +39,14 @@ export interface EffectDeposit extends Point {
   phase: 'holding' | 'sliding' | 'resting'
 }
 
+export interface EffectSnowPack {
+  cardId: string | null
+  x: number
+  y: number
+  width: number
+  heights: number[]
+}
+
 export interface EffectRipple extends Point {
   id: number
   radius: number
@@ -77,9 +85,11 @@ export interface WeatherEffectSimulationState {
   thunderFlash: number
   reducedMotion: boolean
   quality: EffectQuality
+  cardHits: { top: number; side: number; bottom: number }
   particles: EffectParticle[]
   beads: EffectDeposit[]
   snowDrifts: EffectDeposit[]
+  snowPacks: EffectSnowPack[]
   hailstones: EffectDeposit[]
   dustDeposits: EffectDeposit[]
   ripples: EffectRipple[]
@@ -118,6 +128,75 @@ export function findCardTopCollision(
   return result
 }
 
+export interface EffectCardCollision extends Point {
+  cardId: string
+  centerX: number
+  centerY: number
+  normalX: number
+  normalY: number
+  side: 'top' | 'right' | 'bottom' | 'left' | 'corner'
+  time: number
+}
+
+/** Earliest approach of a swept disk to the true slab, including rounded radius at corners. */
+export function findCardCollision(
+  x0: number, y0: number, x1: number, y1: number, radius: number, cards: readonly EffectCollider[],
+): EffectCardCollision | null {
+  const r = positive(radius)
+  const dx = x1 - x0, dy = y1 - y0
+  const length = dx * dx + dy * dy
+  if (!Number.isFinite(length) || length <= 1e-12) return null
+  const epsilon = 1e-7
+  let result: EffectCardCollision | null = null
+  let best = 1 + epsilon
+  for (const card of cards) {
+    const l = card.x, t = card.y, rr = l + card.width, b = t + card.height
+    if (!(card.width > 0 && card.height > 0) ||
+        Math.max(x0, x1) < l - r || Math.min(x0, x1) > rr + r ||
+        Math.max(y0, y1) < t - r || Math.min(y0, y1) > b + r) continue
+    const nx0 = x0 - clamp(x0, l, rr), ny0 = y0 - clamp(y0, t, b)
+    // A layout shift may put a particle inside the card. Its exit is not an impact.
+    if (nx0 * nx0 + ny0 * ny0 < r * r - epsilon || (r === 0 && x0 > l && x0 < rr && y0 > t && y0 < b)) continue
+    const accept = (
+      time: number, x: number, y: number, nx: number, ny: number, side: EffectCardCollision['side'],
+    ) => {
+      if (time < -epsilon || time > 1 + epsilon || time >= best || dx * nx + dy * ny >= epsilon) return
+      time = clamp(time, 0, 1)
+      best = time
+      result = { cardId: card.id, x, y, centerX: x + nx * r, centerY: y + ny * r,
+        normalX: nx, normalY: ny, side, time }
+    }
+    if (dy !== 0) {
+      const top = dy > 0
+      const y = top ? t : b
+      const time = (y + (top ? -r : r) - y0) / dy
+      const x = x0 + dx * time
+      if (x >= l - epsilon && x <= rr + epsilon) accept(time, x, y, 0, top ? -1 : 1, top ? 'top' : 'bottom')
+    }
+    if (dx !== 0) {
+      const left = dx > 0
+      const x = left ? l : rr
+      const time = (x + (left ? -r : r) - x0) / dx
+      const y = y0 + dy * time
+      if (y >= t - epsilon && y <= b + epsilon) accept(time, x, y, left ? -1 : 1, 0, left ? 'left' : 'right')
+    }
+    if (r === 0) continue
+    for (const [cx, xdir] of [[l, -1], [rr, 1]] as const) {
+      for (const [cy, ydir] of [[t, -1], [b, 1]] as const) {
+        const fx = x0 - cx, fy = y0 - cy
+        const dot = fx * dx + fy * dy
+        const discriminant = dot * dot - length * (fx * fx + fy * fy - r * r)
+        if (discriminant < 0) continue
+        const time = (-dot - Math.sqrt(discriminant)) / length
+        if (time < -epsilon || time > 1 + epsilon || time >= best) continue
+        const nx = (fx + dx * time) / r, ny = (fy + dy * time) / r
+        if (nx * xdir >= -epsilon && ny * ydir >= -epsilon) accept(time, cx, cy, nx, ny, 'corner')
+      }
+    }
+  }
+  return result
+}
+
 function seededRandom(seed: number) {
   let value = seed | 0 || 0x53a9f191
   return () => {
@@ -140,7 +219,7 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
     waterLevel: 0, snowLevel: 0, dustLevel: 0, fog: 0, draining: false,
     drainStrength: 0, drainX: 0, drainY: 0, hasDrainable: false,
     lightningCount: 0, thunderFlash: 0, reducedMotion: false, quality: 'high',
-    particles: [], beads: [], snowDrifts: [], hailstones: [], dustDeposits: [],
+    cardHits: { top: 0, side: 0, bottom: 0 }, particles: [], beads: [], snowDrifts: [], snowPacks: [], hailstones: [], dustDeposits: [],
     ripples: [], strikes: [], fractures: [],
   }
   let nextId = 1
@@ -151,6 +230,9 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
   const cooldown = new Map<string, number>()
   const cardsById = new Map<string, EffectCollider>()
   const roofRunoff = new Map<string, { amount: number; delay: number }>()
+  const snowProfiles = new Map<string | null, EffectSnowPack>()
+  const activeFractures: EffectStrike[] = []
+  const localFractures = new Map<number, { center: Point; paths: Point[][] }>()
   const rates = { rain: 0, snow: 0, sleet: 0, hail: 0, dust: 0, wind: 0 }
   const budgets = { ...rates }
   const deposits = [state.beads, state.snowDrifts, state.hailstones, state.dustDeposits]
@@ -161,7 +243,7 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
 
   function updateDrainable() {
     state.hasDrainable = state.waterLevel >= 1 || state.snowLevel >= 1 ||
-      state.snowDrifts.some((item) => item.amount >= 0.7 && item.alpha >= 0.2)
+      [...snowProfiles.values()].some((pack) => pack.heights.some((height) => height >= 0.55))
   }
 
   function resize(width: number, height: number, cards: readonly EffectCollider[]) {
@@ -170,7 +252,6 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
     if (width < 1 || height < 1) return
     const ratioX = state.width > 0 ? width / state.width : 1
     const ratioY = state.height > 0 ? height / state.height : 1
-    const oldCards = new Map(cardsById)
     cardsById.clear()
     state.cards = cards.filter((card) => card.id && Number.isFinite(card.x) && Number.isFinite(card.y) &&
       positive(card.width) > 0 && positive(card.height) > 0).map((card) => ({ ...card }))
@@ -181,7 +262,10 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
     state.height = height
     state.waterLevel = Math.min(state.waterLevel * ratioY, height * MAX_WATER_HEIGHT)
     state.snowLevel = Math.min(state.snowLevel * ratioY, height * 0.12)
+    const ground = snowProfiles.get(null)
+    if (ground && ratioY !== 1) ground.heights = ground.heights.map((depth) => Math.min(depth * ratioY, height * 0.12))
     state.drainX = width * drainFraction
+    updateSnowGeometry()
     // Drain is part of the stage, not part of its moving water surface.
     state.drainY = Math.max(0, height - Math.min(64, Math.max(16, height * 0.1)))
     for (const particle of state.particles) {
@@ -200,23 +284,9 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
         item.y = anchor?.y ?? floorY()
       }
     }
-    for (const group of [state.strikes, state.fractures]) {
-      for (let i = group.length - 1; i >= 0; i--) {
-        const item = group[i]!
-        if (item.cardId === null) continue
-        const before = oldCards.get(item.cardId)
-        const after = cardsById.get(item.cardId)
-        if (!before || !after) { group.splice(i, 1); continue }
-        const mapPoint = (point: Point) => {
-          point.x = after.x + (point.x - before.x) * after.width / before.width
-          point.y = group === state.fractures
-            ? after.y + (point.y - before.y) * after.height / before.height
-            : point.y + after.y - before.y
-        }
-        mapPoint(item)
-        for (const path of item.paths) for (const point of path) mapPoint(point)
-      }
-    }
+    // Airborne bolts stay in the coordinate frame where they fired; cracks
+    // are on cards and are projected from their locally normalized paths.
+    syncFractureGeometry()
     for (const ripple of state.ripples) {
       ripple.x *= ratioX
       ripple.y = floorY()
@@ -241,21 +311,27 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
     if (reducedMotion) {
       state.strikes.length = 0
       state.fractures.length = 0
+      activeFractures.length = 0
+      localFractures.clear()
       state.thunderFlash = 0
     }
     trim(state.particles, CAPACITY[quality])
   }
 
+  function setDrainAnchor(x: number) {
+    if (Number.isFinite(x) && state.width > 0) {
+      drainFraction = clamp(x / state.width, 0.13, 0.87)
+      state.drainX = state.width * drainFraction
+    }
+  }
+
   function toggleDrain(x?: number) {
+    if (x !== undefined) setDrainAnchor(x)
     if (state.draining) {
       state.draining = false
       return
     }
     if (!state.hasDrainable) return
-    if (x !== undefined && Number.isFinite(x) && state.width > 0) {
-      drainFraction = clamp(x / state.width, 0.13, 0.87)
-      state.drainX = state.width * drainFraction
-    }
     state.draining = true
     drainQuietTime = 0
   }
@@ -263,8 +339,12 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
   function clearAccumulations() {
     for (const group of deposits) group.length = 0
     roofRunoff.clear()
+    snowProfiles.clear()
+    state.snowPacks.length = 0
     state.ripples.length = 0
     state.fractures.length = 0
+    activeFractures.length = 0
+    localFractures.clear()
     state.waterLevel = 0
     state.snowLevel = 0
     state.dustLevel = 0
@@ -293,6 +373,107 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
       phase: start ? 'dripping' : 'falling', mass,
     })
     return true
+  }
+
+  function updateSnowGeometry() {
+    state.snowPacks.length = 0
+    for (const [id, pack] of snowProfiles) {
+      const card = id === null ? undefined : cardsById.get(id)
+      if (id !== null && !card) continue
+      pack.x = card?.x ?? 0
+      pack.y = card?.y ?? Math.max(0, state.height - 1)
+      pack.width = card?.width ?? state.width
+      state.snowPacks.push(pack)
+    }
+  }
+
+  function addSnowToProfile(card: EffectCollider | undefined, x: number, radius: number) {
+    const id = card?.id ?? null
+    let pack = snowProfiles.get(id)
+    if (!pack) {
+      if (snowProfiles.size >= 24) {
+        for (const key of snowProfiles.keys()) {
+          if (key !== null && !cardsById.has(key)) { snowProfiles.delete(key); break }
+        }
+        if (snowProfiles.size >= 24) return
+      }
+      pack = { cardId: id, x: card?.x ?? 0, y: card?.y ?? state.height - 1,
+        width: card?.width ?? state.width, heights: Array<number>(38).fill(0) }
+      snowProfiles.set(id, pack)
+      state.snowPacks.push(pack)
+    }
+    const at = clamp((x - pack.x) / Math.max(1, pack.width), 0, 1) * (pack.heights.length - 1)
+    const index = Math.round(at)
+    const cap = card ? Math.min(36, 7 + card.height * 0.29) : state.height * 0.12
+    for (let i = Math.max(0, index - 2); i <= Math.min(pack.heights.length - 1, index + 2); i++) {
+      const weight = Math.max(0, 1 - Math.abs(i - at) / 2.5)
+      const densityLoss = DENSITY[state.quality]
+      pack.heights[i] = Math.min(cap, pack.heights[i]! + radius * weight * (0.36 + random() * 0.4) / densityLoss)
+    }
+  }
+
+  function sampleSnow(pack: EffectSnowPack, x: number) {
+    const index = clamp((x - pack.x) / Math.max(1, pack.width), 0, 1) * (pack.heights.length - 1)
+    const low = Math.floor(index)
+    const fraction = index - low
+    return pack.heights[low]! * (1 - fraction) + (pack.heights[low + 1] ?? pack.heights[low]!) * fraction
+  }
+
+  function snowTemperature() {
+    const weather = state.weather
+    return weather.appearance?.temperature ??
+      (weather.type === 'snow' || weather.type === 'sleet' ? -3 : 12)
+  }
+
+  function updateSnow(dt: number) {
+    if (snowProfiles.size === 0) return
+    const heat = Math.max(0, snowTemperature() - 0.5)
+    const meltRate = heat > 0 ? 0.4 + Math.min(6, heat * 0.16) : 0
+    let floorHeight = 0
+    for (const [id, pack] of snowProfiles) {
+      let melted = 0, left = 0
+      const rate = state.draining ? 27 + meltRate : meltRate
+      for (let i = 0; i < pack.heights.length; i++) {
+        const depth = pack.heights[i]!
+        const loss = Math.min(depth, rate * dt)
+        pack.heights[i] = depth - loss
+        melted += loss
+        left += depth - loss
+      }
+      const mean = left / pack.heights.length
+      const liquid = melted / pack.heights.length * 0.42
+      if (id === null) {
+        floorHeight = mean
+        state.waterLevel += liquid
+      } else {
+        const anchor = cardsById.get(id)
+        if (liquid > 0 && anchor) holdRoofRunoff(anchor, liquid * 8)
+      }
+      if (left <= 0.001) {
+        snowProfiles.delete(id)
+        const index = state.snowPacks.indexOf(pack)
+        if (index >= 0) state.snowPacks.splice(index, 1)
+      }
+    }
+    state.snowLevel = floorHeight
+  }
+
+  function traceSnowSurface(particle: EffectParticle, waterline: number) {
+    if (particle.kind !== 'snow' || particle.y <= particle.prevY) return null
+    let earliest: { time: number; x: number; cardId: string | null } | null = null
+    for (const pack of state.snowPacks) {
+      if (Math.max(particle.x, particle.prevX) < pack.x || Math.min(particle.x, particle.prevX) > pack.x + pack.width) continue
+      const y0 = pack.y - sampleSnow(pack, particle.prevX) - particle.radius
+      const y1 = pack.y - sampleSnow(pack, particle.x) - particle.radius
+      if (pack.y - y1 <= particle.radius + 0.1 || y1 > waterline) continue
+      const start = particle.prevY - y0, end = particle.y - y1
+      if (start > 0 || end < 0 || end <= start) continue
+      const time = -start / (end - start)
+      const x = particle.prevX + (particle.x - particle.prevX) * time
+      if (x < pack.x || x > pack.x + pack.width || (earliest && time >= earliest.time)) continue
+      earliest = { time, x, cardId: pack.cardId }
+    }
+    return earliest
   }
 
   function depositInto(
@@ -378,11 +559,11 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
       }
     } else if (kind === 'snow') {
       depositInto(state.snowDrifts, card, x, 0.7, 10 + random() * 16, radius * 1.25, 66)
-      if (!card) state.snowLevel += 0.12 / DENSITY[state.quality]
+      addSnowToProfile(card, x, radius)
     } else if (kind === 'hail') {
       if (particle.bounces > 0 && Math.abs(particle.vy) > 38) {
         particle.bounces--
-        particle.y = (card?.y ?? floorY()) - 0.2
+        particle.y = (card?.y ?? floorY()) - radius - 0.2
         particle.vy = -Math.min(155, Math.abs(particle.vy) * 0.43)
         particle.vx *= 0.72
         particle.phase = 'bouncing'
@@ -413,14 +594,47 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
       if (particle.phase === 'dripping') particle.x = clamp(particle.x, 1, Math.max(1, state.width - 1))
       particle.y += particle.vy * dt
       particle.alpha = (state.reducedMotion ? 0.42 : 0.76) * Math.min(1, particle.age * 9, Math.max(0, particle.life - particle.age) * 3)
-      const hit = findCardTopCollision(particle.prevX, particle.prevY, particle.x, particle.y, state.cards)
-      if (hit && hit.y <= floor && kind !== 'wind') {
-        particle.x = hit.x
-        particle.y = hit.y
-        if (!land(particle, cardsById.get(hit.cardId))) state.particles.splice(i, 1)
+      const floorCenter = floor - particle.radius
+      const groundTime = particle.y >= floorCenter && particle.vy > 0
+        ? clamp((floorCenter - particle.prevY) / Math.max(0.000001, particle.y - particle.prevY), 0, 1)
+        : Infinity
+      const hit = kind === 'wind' ? null : findCardCollision(
+        particle.prevX, particle.prevY, particle.x, particle.y, particle.radius, state.cards,
+      )
+      const cap = traceSnowSurface(particle, floor)
+      if (cap && cap.time <= groundTime && (!hit || cap.time < hit.time)) {
+        particle.x = cap.x
+        if (cap.cardId !== null) state.cardHits.top++
+        land(particle, cap.cardId === null ? undefined : cardsById.get(cap.cardId))
+        state.particles.splice(i, 1)
         continue
       }
-      if (particle.y >= floor && particle.vy > 0 && kind !== 'wind') {
+      if (hit && hit.time <= groundTime && hit.y <= floor) {
+        const card = cardsById.get(hit.cardId)
+        particle.x = hit.centerX + hit.normalX * 0.2
+        particle.y = hit.centerY + hit.normalY * 0.2
+        const roof = hit.side === 'top' || (hit.side === 'corner' && hit.normalY < -0.72)
+        const approach = particle.vx * hit.normalX + particle.vy * hit.normalY
+        if (roof) state.cardHits.top++
+        else if (hit.normalY > 0.72) state.cardHits.bottom++
+        else state.cardHits.side++
+        if (kind === 'hail' && particle.bounces > 0 && approach < -28) {
+          particle.bounces--
+          particle.vx = clamp((particle.vx - 1.44 * approach * hit.normalX) * 0.82, -210, 210)
+          particle.vy = clamp((particle.vy - 1.44 * approach * hit.normalY) * 0.82, -155, 320)
+          particle.phase = 'bouncing'
+        } else if (roof && card) {
+          if (!land(particle, card)) state.particles.splice(i, 1)
+        } else {
+          // Lower along the genuine edge; side and underside hits never create roof deposits.
+          particle.vx -= Math.min(approach, 0) * hit.normalX * 1.18
+          particle.vy = Math.max(25, particle.vy - Math.min(approach, 0) * hit.normalY * 1.18)
+          if (kind === 'rain' || kind === 'sleet') particle.phase = 'dripping'
+        }
+        continue
+      }
+      if (groundTime !== Infinity && kind !== 'wind') {
+        particle.x = particle.prevX + (particle.x - particle.prevX) * groundTime
         if (particle.x < -6 || particle.x > state.width + 6 || !land(particle, undefined)) state.particles.splice(i, 1)
         continue
       }
@@ -444,9 +658,10 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
         const onFloorDrain = snowDrain && !anchor
         const ice = group === state.snowDrifts || group === state.hailstones
         const thermalMelt = Math.min(1, positive((weather.appearance?.temperature ?? 0) - 1) / 24)
+        const retainedSnow = group === state.snowDrifts && !snowDrain && snowTemperature() <= 0.5
         const melting = ice && (!frozen || (item.age > 2.2 && thermalMelt > 0))
         const speed = snowDrain ? 12 : melting ? 2.3 + thermalMelt * 2 : 1
-        item.age += dt * speed
+        item.age += retainedSnow ? 0 : dt * speed
         if (group === state.beads && anchor) {
           if (item.phase === 'holding' && item.age >= Math.min(1.4, item.life * 0.35) && item.amount >= 1.6) {
             item.phase = 'sliding'
@@ -468,7 +683,7 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
           item.fraction += (item.x - previous) / Math.max(1, state.width)
           if (Math.abs(item.x - state.drainX) < 12) { group.splice(i, 1); continue }
         }
-        if ((melting || snowDrain) && !onFloorDrain) {
+        if (group === state.hailstones && melting) {
           // Ice softens into liquid rather than disappearing at a weather boundary.
           state.waterLevel += dt * item.amount * (anchor ? 0.022 : 0.045)
         }
@@ -480,12 +695,12 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
 
   function updateDrain(dt: number) {
     state.drainStrength = blend(state.drainStrength, state.draining ? 1 : 0, state.draining ? 7 : 5, dt)
+    if (!state.draining && state.drainStrength <= 0.002) state.drainStrength = 0
     if (state.draining) {
       // Rate bound exceeds worst-case full-quality precipitation input (and density-adjusted low quality).
       state.waterLevel = Math.max(0, state.waterLevel - (32 + state.drainStrength * 64) * dt)
-      state.snowLevel = Math.max(0, state.snowLevel - 22 * dt)
       if (state.waterLevel < 0.6 && state.snowLevel < 0.6 &&
-          !state.snowDrifts.some((item) => item.age > 0.8 && item.life - item.age > 4)) {
+          ![...snowProfiles.values()].some((pack) => pack.heights.some((depth) => depth > 1.8))) {
         drainQuietTime += dt
         if (drainQuietTime >= 0.3) {
           state.waterLevel = 0
@@ -497,14 +712,7 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
       const { weather } = state
       const liquidInput = weather.appearance ? weather.appearance.rainRate > 0 :
         weather.rainRate > 0 || weather.type === 'rain' || weather.type === 'thunderstorm'
-      const iceInput = weather.appearance ? weather.appearance.snowRate > 0 :
-        weather.snowRate > 0 || weather.type === 'snow' || weather.type === 'sleet'
       if (!liquidInput) state.waterLevel = Math.max(0, state.waterLevel - dt * 0.19)
-      if (!iceInput && state.snowLevel > 0) {
-        const melt = Math.min(state.snowLevel, dt * 0.65)
-        state.snowLevel -= melt
-        state.waterLevel += melt * 0.35
-      }
       if (weather.type !== 'dust' && !(weather.appearance && weather.appearance.dustRate > 0)) {
         state.dustLevel = Math.max(0, state.dustLevel - dt * (liquidInput ? 0.026 : 0.005))
       }
@@ -515,8 +723,24 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
     updateDrainable()
   }
 
+  function syncFractureGeometry() {
+    state.fractures.length = 0
+    for (const item of activeFractures) {
+      const card = item.cardId === null ? undefined : cardsById.get(item.cardId)
+      const local = localFractures.get(item.id)
+      if (!card || !local) continue
+      const css = (point: Point) => ({ x: card.x + point.x * card.width, y: card.y + point.y * card.height })
+      const center = css(local.center)
+      item.x = center.x
+      item.y = center.y
+      item.paths = local.paths.map((path) => path.map(css))
+      state.fractures.push(item)
+    }
+  }
+
   function strike(card: EffectCollider) {
-    const x = card.x + card.width * (0.22 + random() * 0.56)
+    const left = Math.max(4, card.x), right = Math.min(state.width - 4, card.x + card.width)
+    const x = left + (right - left) * (0.22 + random() * 0.56)
     const y = card.y
     const fromX = clamp(x + (random() - 0.5) * Math.min(400, state.width * 0.58), 0, state.width)
     const path: Point[] = [{ x: fromX, y: 0 }]
@@ -536,12 +760,16 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
       const endX = clamp(x + spread * 2, card.x + 2, card.x + card.width - 2)
       return [{ x, y }, { x: clamp(x + spread * 0.7, card.x + 2, card.x + card.width - 2), y: (y + endY) / 2 }, { x: endX, y: endY }]
     })
-    state.fractures.push({ id: nextId++, cardId: card.id, x, y, alpha: 0.86, age: 0, life: 3 + random() * 2, paths: fissures })
+    const fracture = { id: nextId++, cardId: card.id, x, y, alpha: 0.86, age: 0, life: 16 + random() * 5, paths: fissures }
+    const local = (point: Point) => ({ x: (point.x - card.x) / card.width, y: (point.y - card.y) / card.height })
+    activeFractures.push(fracture)
+    localFractures.set(fracture.id, { center: local(fracture), paths: fissures.map((path) => path.map(local)) })
+    if (activeFractures.length > 6) localFractures.delete(activeFractures.shift()!.id)
+    syncFractureGeometry()
     state.lightningCount++
     state.thunderFlash = 0.22
     cooldown.set(card.id, state.elapsedSeconds + 7 + random() * 4)
     trim(state.strikes, 3)
-    trim(state.fractures, 6)
   }
 
   function updateTransient(dt: number) {
@@ -553,12 +781,21 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
       ripple.y = floorY()
       if (ripple.age >= ripple.life) state.ripples.splice(i, 1)
     }
-    for (const group of [state.strikes, state.fractures]) {
-      for (let i = group.length - 1; i >= 0; i--) {
-        const item = group[i]!
-        item.age += dt
-        item.alpha = 0.88 * clamp(1 - item.age / item.life, 0, 1) ** (group === state.strikes ? 2 : 1.55)
-        if (item.age >= item.life) group.splice(i, 1)
+    for (let i = state.strikes.length - 1; i >= 0; i--) {
+      const item = state.strikes[i]!
+      item.age += dt
+      item.alpha = 0.88 * clamp(1 - item.age / item.life, 0, 1) ** 2
+      if (item.age >= item.life) state.strikes.splice(i, 1)
+    }
+    for (let i = activeFractures.length - 1; i >= 0; i--) {
+      const item = activeFractures[i]!
+      item.age += dt
+      item.alpha = 0.88 * clamp(1 - (item.age - 3.2) / (item.life - 3.2), 0, 1) ** 1.25
+      if (item.age >= item.life) {
+        activeFractures.splice(i, 1)
+        localFractures.delete(item.id)
+        const visible = state.fractures.indexOf(item)
+        if (visible >= 0) state.fractures.splice(visible, 1)
       }
     }
     state.thunderFlash *= Math.exp(-11 * dt)
@@ -568,7 +805,8 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
     nextStrike -= dt
     if (nextStrike > 0) return
     const eligible = state.cards.filter((card) =>
-      card.height > 16 && card.width > 22 && card.y > 12 && card.y < state.height - 8 &&
+      card.height > 16 && Math.min(state.width, card.x + card.width) - Math.max(0, card.x) > 26 &&
+      card.y > 12 && card.y < state.height - 8 &&
       (cooldown.get(card.id) ?? 0) <= state.elapsedSeconds)
     const card = eligible[Math.floor(random() * eligible.length)]
     if (card) strike(card)
@@ -601,7 +839,8 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
       sleet: mixed ? appearance ? 19 * Math.sqrt(rainLoad * snowLoad) : 4 + intensity * 15 : 0,
       hail: appearance ? 30 * hailLoad ** 0.72 : w.type === 'hail' ? 5 + intensity * 21 : 0,
       dust: appearance ? 24 * dustLoad ** 0.85 * (1 + 0.42 * obscurity) : w.type === 'dust' ? 6 + Math.max(amount(w.dustRate), intensity) * 16 : 0,
-      wind: w.type === 'wind' ? (appearance ? 9 * amount(appearance.windSpeed) : 3 + intensity * 6) : 0,
+      wind: appearance ? (w.type === 'wind' ? 9 * amount(appearance.windSpeed) :
+        9 * clamp((amount(appearance.windSpeed) - 0.28) / 0.72, 0, 1)) : w.type === 'wind' ? 3 + intensity * 6 : 0,
     }
     const fogTarget = appearance ? Math.min(0.95, 0.88 * amount(appearance.fogDensity) * (1 + 0.4 * obscurity))
       : w.type === 'fog' ? clamp(0.2 + intensity * 0.55 + (w.visibility > 0 ? 0.18 * (1 - clamp(w.visibility / 2500, 0, 1)) : 0), 0, 0.88) : 0
@@ -629,11 +868,12 @@ export function createWeatherEffectSimulation(seed = 0x75686231) {
       updateEmission(stepSeconds)
       updateParticles(stepSeconds)
       updateDeposits(stepSeconds)
+      updateSnow(stepSeconds)
       releaseRoofRunoff(stepSeconds)
       updateDrain(stepSeconds)
       updateTransient(stepSeconds)
     }
   }
 
-  return { state, resize, setWeather, step, toggleDrain, clearAccumulations }
+  return { state, resize, setWeather, step, toggleDrain, setDrainAnchor, clearAccumulations }
 }

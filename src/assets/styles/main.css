@@ -612,6 +612,8 @@
   }
 
   .app-main {
+    /* Keep the skip target beneath the sticky header after fragment navigation. */
+    scroll-margin-block-start: calc(var(--top-nav-height) + max(var(--space-3), env(safe-area-inset-top, 0px)) + 1px);
     padding-bottom: calc(var(--mobile-nav-clearance) + env(safe-area-inset-bottom));
   }
 
