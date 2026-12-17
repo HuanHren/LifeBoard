@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
@@ -44,20 +44,21 @@ function verifyExport() {
   return fonts
 }
 
-function forecast(temperature, code) {
+function forecast(temperature, code, { hour = 8, dayTime = true } = {}) {
   const day = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z')
   const dates = (count, step, len) => Array.from({ length: count }, (_, i) => new Date(day + i * step).toISOString().slice(0, len))
   const hours = dates(48, 3_600_000, 16), days = dates(15, 86_400_000, 10)
   const series = (list, keys) => Object.fromEntries(Object.entries(keys).map(([key, value]) => [key, list.map(() => value)]))
+  const rain = code === 61 ? 2 : 0, snow = code === 71 ? 0.5 : 0
   return {
     timezone: 'UTC', timezone_abbreviation: 'UTC',
-    current: { time: hours[8], interval: 900, temperature_2m: temperature, apparent_temperature: temperature + 1,
-      relative_humidity_2m: 65, precipitation: 0, rain: 0, showers: 0, snowfall: 0, weather_code: code,
-      cloud_cover: 47, wind_speed_10m: 11, wind_direction_10m: 90, wind_gusts_10m: 18, surface_pressure: 1011, visibility: 10000, is_day: 1 },
+    current: { time: hours[hour], interval: 900, temperature_2m: temperature, apparent_temperature: temperature + 1,
+      relative_humidity_2m: 65, precipitation: rain, rain, showers: 0, snowfall: snow, weather_code: code,
+      cloud_cover: 47, wind_speed_10m: 11, wind_direction_10m: 90, wind_gusts_10m: 18, surface_pressure: 1011, visibility: 10000, is_day: dayTime ? 1 : 0 },
     current_units: { temperature_2m: '°C', precipitation: 'mm', relative_humidity_2m: '%', wind_speed_10m: 'km/h', surface_pressure: 'hPa' },
     hourly_units: { precipitation_probability: '%', uv_index: '' },
     hourly: { time: hours, ...series(hours, { temperature_2m: temperature, apparent_temperature: temperature + 1,
-      precipitation_probability: 10, precipitation: 0, weather_code: code, wind_speed_10m: 11, wind_gusts_10m: 18, uv_index: 2, is_day: 1 }) },
+      precipitation_probability: rain ? 78 : 10, precipitation: rain, weather_code: code, wind_speed_10m: 11, wind_gusts_10m: 18, uv_index: dayTime ? 2 : 0, is_day: dayTime ? 1 : 0 }) },
     daily: { time: days, ...series(days, { temperature_2m_max: temperature + 5, temperature_2m_min: temperature - 7,
       apparent_temperature_max: temperature + 4, apparent_temperature_min: temperature - 8, weather_code: code, precipitation_sum: 0,
       precipitation_probability_max: 20, wind_speed_10m_max: 15, wind_direction_10m_dominant: 110, wind_gusts_10m_max: 21, uv_index_max: 4 }),
@@ -65,14 +66,38 @@ function forecast(temperature, code) {
   }
 }
 const cityForecast = forecast(26, 3), gpsForecast = forecast(18, 1)
-const air = { timezone: 'UTC', current: { time: cityForecast.current.time, european_aqi: 20, us_aqi: 28, pm10: 10, pm2_5: 4 } }
+const air = { timezone: 'UTC', current_units: { us_aqi: 'USA AQI', european_aqi: 'European AQI', pm10: 'μg/m³', pm2_5: 'μg/m³' },
+  current: { time: cityForecast.current.time, european_aqi: 20, us_aqi: 28, pm10: 10, pm2_5: 4 } }
 
-async function prepared(browser, origin, viewport) {
-  const context = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC', viewport, reducedMotion: 'reduce', serviceWorkers: 'block' })
+const savedCity = {
+  id: 87912304, name: city, latitude: 43.71, longitude: -121.62, elevation: 22,
+  kind: 'Locality', countryCode: 'US', country: 'United States', admin1: 'Oregon',
+  timezone: 'UTC', source: 'openMeteo',
+}
+const shots = process.env.QA_NEXT_WEATHER_ARTIFACTS === '1' ? path.join(root, '.qa', 'next-weather-live') : null
+if (shots) mkdirSync(shots, { recursive: true })
+async function screenshot(page, name) {
+  if (shots) await page.screenshot({ path: path.join(shots, name + '.png'), animations: 'disabled' })
+}
+function deferred() {
+  let release
+  const promise = new Promise((resolve) => { release = resolve })
+  return { promise, release }
+}
+
+async function prepared(browser, origin, viewport, options = {}) {
+  const mobile = viewport.width < 600
+  const context = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC', viewport,
+    isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: 'reduce', serviceWorkers: 'block' })
   const trace = { fixtures: [], unexpected: [], media: [], sockets: 0 }
-  await context.addInitScript(({ gps, bridge }) => {
+  await context.addInitScript(({ gps, bridge, initialCity }) => {
     window.__qaNextWeather = { geo: 0, latest: null, messages: [] }
-    if (window === top) localStorage.setItem('lifeboard.weather.provider', 'openMeteo')
+    if (window === top) {
+      localStorage.setItem('lifeboard.weather.provider', 'openMeteo')
+      if (initialCity && !localStorage.getItem('lifeboard-weather-location')) {
+        localStorage.setItem('lifeboard-weather-location', JSON.stringify(initialCity))
+      }
+    }
     Object.defineProperty(navigator.geolocation, 'getCurrentPosition', { value(resolve) {
       window.__qaNextWeather.geo++
       queueMicrotask(() => resolve({ coords: { ...gps, accuracy: 15 }, timestamp: Date.now() }))
@@ -87,16 +112,16 @@ async function prepared(browser, origin, viewport) {
       window.__qaNextWeather.messages.push(data.type)
       if (data.type === 'state') window.__qaNextWeather.latest = data.state
     })
-  }, { gps, bridge })
+  }, { gps, bridge, initialCity: options.saved ? savedCity : null })
   await context.routeWebSocket('**/*', (socket) => { trace.sockets++; socket.close() })
-  await context.route('**/*', (route) => {
+  await context.route('**/*', async (route) => {
     const req = route.request(), url = new URL(req.url())
     const locationPresent = [gps.latitude, gps.longitude].some((coordinate) =>
       url.href.includes(String(coordinate)) || (req.postData() || '').includes(String(coordinate)))
     const inChild = req.frame().parentFrame() !== null
-    const respond = (kind, json) => {
+    const respond = (kind, json, status = 200) => {
       trace.fixtures.push({ kind, locationPresent, inChild })
-      return route.fulfill({ json, headers: { 'access-control-allow-origin': origin } })
+      return route.fulfill({ json, status, headers: { 'access-control-allow-origin': origin } })
     }
     if (url.origin === origin && !locationPresent) {
       if (url.pathname.startsWith('/weather-experience/') && media.test(url.pathname) && !inter.test(path.basename(url.pathname))) trace.media.push(url.pathname)
@@ -106,8 +131,16 @@ async function prepared(browser, origin, viewport) {
       return respond('search', { results: [{ id: 87912304, name: city, latitude: 43.71, longitude: -121.62, elevation: 22,
         feature_code: 'PPL', country_code: 'US', country: 'United States', admin1: 'Oregon', timezone: 'UTC' }] })
     }
-    if (url.origin === 'https://api.open-meteo.com' && url.pathname === '/v1/forecast') return respond('forecast', locationPresent ? gpsForecast : cityForecast)
-    if (url.origin === 'https://air-quality-api.open-meteo.com' && url.pathname === '/v1/air-quality') return respond('air-quality', air)
+    if (url.origin === 'https://api.open-meteo.com' && url.pathname === '/v1/forecast') {
+      const plan = options.nextForecast?.() ?? {}
+      await plan?.hold
+      return plan.error
+        ? respond('forecast-error', { error: true, reason: 'Synthetic weather service error' }, 400)
+        : respond('forecast', plan.data ?? (locationPresent ? gpsForecast : cityForecast))
+    }
+    if (url.origin === 'https://air-quality-api.open-meteo.com' && url.pathname === '/v1/air-quality') return respond('air-quality', {
+      ...air, latitude: Number(url.searchParams.get('latitude')), longitude: Number(url.searchParams.get('longitude')),
+    })
     if (url.origin === 'https://api.bigdatacloud.net' && url.pathname === '/data/reverse-geocode-client') return respond('reverse', {
       countryCode: 'US', countryName: 'United States', principalSubdivision: 'Washington',
       principalSubdivisionCode: 'US-WA', city: geoCity, locality: 'QA District',
@@ -144,7 +177,6 @@ async function openExperience(page, origin, { width, height }) {
   assert.equal(await page.locator('[data-weather-effects-region], [data-qa="weather-effect-lab"], .weather-workspace').count(), 0)
   const frame = page.frameLocator('[data-qa="react-weather-experience"]')
   await qa(frame, 'next-weather-page').waitFor()
-  await qa(frame, 'react-weather-canvas').waitFor()
   const child = page.frames().find((entry) => entry.url() === origin + childPath)
   assert.ok(child)
   await child.waitForFunction(() => window.__qaNextWeather.latest !== null)
@@ -154,6 +186,10 @@ async function openExperience(page, origin, { width, height }) {
 
 const presetNames = ['sunny', 'rainy', 'snowy', 'cloudy', 'foggy', 'hail', 'sandstorm']
 async function openPanel(frame) {
+  if (await qa(frame, 'next-weather-page').getAttribute('data-weather-mode') === 'live') {
+    await frame.locator('summary[aria-label="More weather actions"]').click()
+    await qa(frame, 'live-weather-preview-menu').click()
+  }
   const badge = qa(frame, 'react-weather-badge')
   if (await badge.isVisible()) {
     await badge.focus()
@@ -210,15 +246,213 @@ async function expectHostWeather(child, name, temperature, code) {
   assertNoCoordinates(state)
 }
 
+async function expectDashboard(frame, { status, name, temperature, mode = 'live' }) {
+  const view = frame.locator('[data-qa="next-weather-page"][data-weather-mode="' + mode + '"][data-weather-status="' + status + '"]')
+  await view.waitFor()
+  const location = qa(frame, 'live-weather-location')
+  await location.waitFor()
+  if (name) {
+    await location.locator('[data-qa="live-weather-location-picker"]').waitFor()
+    assert.match(await location.innerText(), new RegExp(name))
+  }
+  const number = qa(frame, 'live-weather-temperature')
+  if (typeof temperature === 'number') {
+    await number.waitFor()
+    const rendered = (await number.innerText()).replace(/\u2212/g, '-')
+    assert.match(rendered, new RegExp('(?:^|\\s)' + temperature + '\\s*°'))
+  } else {
+    assert.equal(await number.count(), 0, 'Missing data must never show an invented current temperature')
+  }
+  return view
+}
+
+async function expectInFirstView(page, target, viewport, label) {
+  const box = await target.boundingBox()
+  assert.ok(box && box.height > 0 && box.y >= 0 && box.y + box.height <= viewport.height + 2 &&
+    box.x >= -1 && box.x + box.width <= viewport.width + 2,
+  label + ' must fit the first viewport: ' + JSON.stringify(box))
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
+}
+
+async function genuineForecastCards(frame) {
+  const days = qa(frame, 'live-weather-daily')
+  const hours = qa(frame, 'live-weather-hourly')
+  await days.waitFor()
+  await hours.waitFor()
+  assert.ok(await days.locator('li').count() >= 3, 'Observed provider daily data appears as readable rows')
+  assert.equal(await hours.locator('li').count(), 24)
+  assert.equal(await hours.locator('svg polyline').count(), 1, 'Actual hourly chart draws a temperature line')
+  assert.ok(await hours.getByRole('region').getAttribute('tabindex') === '0', 'Hourly chart is keyboard-scrollable')
+}
+
+async function backgroundValue(page) {
+  // Check the composited pixels outside the temperature column. This
+  // includes the real renderer and scrim, not only a CSS data attribute.
+  const viewport = page.viewportSize()
+  const png = await page.screenshot({ clip: { x: Math.round(viewport.width * .86),
+    y: Math.round(viewport.height * .19), width: 14, height: 14 } })
+  return page.evaluate(async (encoded) => {
+    const binary = Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([binary], { type: 'image/png' }))
+    const canvas = new OffscreenCanvas(1, 1)
+    const context = canvas.getContext('2d')
+    context.drawImage(bitmap, 0, 0, 1, 1)
+    bitmap.close()
+    return [...context.getImageData(0, 0, 1, 1).data]
+  }, png.toString('base64'))
+}
+
+async function exerciseReadyDashboard(browser, origin, entry) {
+  const { viewport, kind, payload, condition, background } = entry
+  const pending = deferred()
+  let plan = { data: payload, hold: pending.promise }
+  const { context, trace } = await prepared(browser, origin, viewport, { saved: true, nextForecast: () => plan })
+  try {
+    const page = await context.newPage()
+    const uncaught = []
+    page.on('pageerror', (error) => uncaught.push(error.message))
+    let { frame, child } = await openExperience(page, origin, viewport)
+    await expectDashboard(frame, { status: 'loading' })
+    assert.equal(await qa(frame, 'react-weather-panel').count(), 0, 'Scenario settings are absent on initial dashboard')
+    assert.equal(await page.evaluate(() => window.__qaNextWeather.geo), 0, 'Stored city does not call GPS')
+    pending.release()
+    const temperature = payload.current.temperature_2m
+    await expectDashboard(frame, { status: 'ready', name: city, temperature })
+    await genuineForecastCards(frame)
+    assert.match(await qa(frame, 'live-weather-condition').innerText(), condition)
+    const current = qa(frame, 'live-weather-temperature')
+    await expectInFirstView(page, qa(frame, 'live-weather-location'), viewport, 'Current city')
+    await expectInFirstView(page, current, viewport, 'Provider temperature')
+    await expectInFirstView(page, qa(frame, 'live-weather-condition'), viewport, 'Current condition')
+    await expectInFirstView(page, qa(frame, 'live-weather-range'), viewport, 'Actual high/low')
+    assert.ok((await current.boundingBox()).height >= 48, 'First-screen temperature visually leads the layout')
+    if (kind === 'rain-desktop') await expectInFirstView(page, qa(frame, 'live-weather-hourly'), viewport, 'Desktop hourly chart')
+    await screenshot(page, kind)
+    await qa(frame, 'live-weather-aqi').waitFor({ timeout: 12_000 })
+    assert.match(await qa(frame, 'live-weather-aqi').innerText(), /\b28\b/)
+    await child.waitForFunction((value) => document.querySelector('[data-qa="react-weather-scene"]')?.dataset.sceneWeather === value, background)
+    const observed = await backgroundValue(page)
+    await screenshot(page, kind)
+    if (kind === 'snow-mobile') {
+      const hours = qa(frame, 'live-weather-hourly')
+      const track = hours.getByRole('region')
+      await hours.scrollIntoViewIfNeeded()
+      await hours.getByRole('button', { name: /later hours/i }).click()
+      await child.waitForFunction(() => document.querySelector('.lb-live-hours-track')?.scrollLeft > 0)
+      assert.ok(await child.evaluate(() => window.scrollY > 0))
+      await screenshot(page, 'snow-mobile-below-fold')
+      await child.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+      assert.equal(await track.evaluate((element) => element.scrollWidth > element.clientWidth), true)
+    }
+
+    if (kind === 'rain-desktop') {
+      const refresh = deferred()
+      plan = { data: forecast(33, 0), hold: refresh.promise }
+      await qa(frame, 'live-weather-refresh').click()
+      assert.match(await current.innerText(), /27\s*°/, 'Previous real forecast is retained while refreshing')
+      await child.waitForFunction(() => document.querySelector('[data-qa="live-weather-refresh"]')?.disabled,
+        undefined, { timeout: 7_000 })
+      assert.equal(await qa(frame, 'live-weather-refresh').isEnabled(), false, 'Refresh is de-duplicated while pending')
+      refresh.release()
+      await expectDashboard(frame, { status: 'ready', name: city, temperature: 33 })
+      await child.waitForFunction(() => document.querySelector('[data-qa="react-weather-scene"]')?.dataset.sceneWeather === 'sunny')
+      assert.ok(trace.fixtures.filter(({ kind }) => kind === 'forecast').length >= 2)
+      await screenshot(page, 'refreshed-clear-desktop')
+      const networkCount = trace.fixtures.filter(({ kind }) => kind === 'forecast').length
+      const cached = deferred()
+      plan = { data: forecast(33, 0), hold: cached.promise }
+      try {
+        const reloaded = await openExperience(page, origin, viewport)
+        frame = reloaded.frame
+        child = reloaded.child
+        await expectDashboard(frame, { status: 'ready', name: city, temperature: 33 })
+        assert.equal(trace.fixtures.filter(({ kind }) => kind === 'forecast').length, networkCount,
+          'A cached current reading renders even with an outstanding or skipped provider request')
+      } finally {
+        cached.release()
+      }
+    }
+
+    const panel = await openPanel(frame)
+    await qa(frame, 'react-weather-preset-foggy').click()
+    await child.waitForFunction(() => document.querySelector('[data-qa="next-weather-page"]')?.dataset.weatherMode === 'preview')
+    await child.waitForFunction(() => document.querySelector('[data-qa="react-weather-scene"]')?.dataset.sceneWeather === 'foggy')
+    const retained = await child.evaluate(() => window.__qaNextWeather.latest.weatherData)
+    assert.equal(retained.temperature, kind === 'rain-desktop' ? 33 : temperature)
+    assertNoCoordinates(retained)
+    assert.ok(await panel.isVisible(), 'Simulation controls are explicit in preview')
+    await screenshot(page, 'manual-preview-' + kind)
+    assert.equal(await page.evaluate(() => window.__qaNextWeather.geo), 0)
+    assert.equal(await child.evaluate(() => window.__qaNextWeather.geo), 0)
+    assert.deepEqual(uncaught, [])
+    assertIsolation(trace)
+    return observed
+  } finally {
+    pending.release()
+    await context.close()
+  }
+}
+
+async function exerciseDashboard(browser, origin) {
+  const mobile = { width: 390, height: 844 }
+  const desktop = { width: 1440, height: 900 }
+  await exerciseReadyDashboard(browser, origin, { viewport: desktop, kind: 'rain-desktop', payload: forecast(27, 61),
+    condition: /rain/i, background: 'rainy' })
+  await exerciseReadyDashboard(browser, origin, { viewport: mobile, kind: 'snow-mobile',
+    payload: forecast(-7, 71, { hour: 22, dayTime: false }), condition: /snow/i, background: 'snowy' })
+  const clearDay = await exerciseReadyDashboard(browser, origin, { viewport: mobile, kind: 'clear-mobile',
+    payload: forecast(21, 0, { hour: 12 }), condition: /clear|sunny/i, background: 'sunny' })
+  const clearNight = await exerciseReadyDashboard(browser, origin, { viewport: mobile, kind: 'night-mobile',
+    payload: forecast(13, 0, { hour: 22, dayTime: false }), condition: /clear|sunny/i, background: 'sunny' })
+  const lightness = (pixel) => pixel[0] + pixel[1] + pixel[2]
+  assert.ok(clearDay[3] === 255 && clearNight[3] === 255 && lightness(clearDay) > lightness(clearNight) + 35,
+    'Nighttime clear weather paints visibly darker than daytime: ' + JSON.stringify({ clearDay, clearNight }))
+  console.log('Live dashboard weather palette sample: ' + JSON.stringify({ clearDay, clearNight }))
+
+  for (const saved of [false, true]) {
+    const { context, trace } = await prepared(browser, origin, mobile, { saved, nextForecast: () => ({ error: true }) })
+    try {
+      const page = await context.newPage()
+      const { frame, child } = await openExperience(page, origin, mobile)
+      await expectDashboard(frame, { status: saved ? 'error' : 'empty' })
+      assert.equal(await qa(frame, 'react-weather-panel').count(), 0)
+      assert.equal(await qa(frame, 'react-weather-canvas').count(), 0)
+      await qa(frame, 'live-weather-neutral-scene').waitFor({ state: 'attached' })
+      await screenshot(page, saved ? 'error-mobile' : 'empty-mobile')
+      assert.equal(await page.evaluate(() => window.__qaNextWeather.geo), 0)
+      assert.equal(await child.evaluate(() => window.__qaNextWeather.geo), 0)
+      if (!saved) assert.deepEqual(trace.fixtures, [], 'No empty-state background forecast calls')
+      assertIsolation(trace)
+    } finally {
+      await context.close()
+    }
+  }
+}
+
 async function exerciseDesktop(browser, origin) {
   const viewport = { width: 1440, height: 900 }
-  const { context, trace } = await prepared(browser, origin, viewport)
+  const postConsentForecast = deferred()
+  let holdNewPlace = false
+  const { context, trace } = await prepared(browser, origin, viewport, {
+    nextForecast: () => holdNewPlace ? { hold: postConsentForecast.promise } : {},
+  })
   try {
     const page = await context.newPage()
     const uncaught = []
     page.on('pageerror', (error) => uncaught.push(error.message))
     const { frame, child } = await openExperience(page, origin, viewport)
     const panel = await presets(frame, child)
+    const map = panel.getByRole('button', { name: /^(?:World Map|世界地图)$/i })
+    await map.focus()
+    await map.press('Enter')
+    const mapDialog = qa(frame, 'react-weather-city-dialog')
+    await mapDialog.waitFor()
+    await mapDialog.getByRole('combobox').press('Escape')
+    if (await mapDialog.isVisible()) await mapDialog.getByRole('button', { name: /close panel|关闭面板/i }).click()
+    await mapDialog.waitFor({ state: 'hidden' })
+    await child.waitForFunction(() => document.activeElement?.getAttribute('title') === 'World Map',
+      undefined, { timeout: 5_000 })
+    assert.ok(await map.evaluate((element) => element === document.activeElement), 'Map dialog restores trigger focus')
     assert.equal(await page.evaluate(() => window.__qaNextWeather.geo), 0, 'No automatic browser geolocation')
     assert.equal(await child.evaluate(() => window.__qaNextWeather.geo), 0, 'Next frame must never call GPS')
     const search = qa(frame, 'react-weather-city-search')
@@ -227,12 +461,11 @@ async function exerciseDesktop(browser, origin) {
     await search.press('ArrowDown')
     await search.press('Enter')
     await expectHostWeather(child, city, 26, 3)
-    await panel.getByText(new RegExp(city)).first().waitFor()
-    await panel.getByText(/26\s*°C/).first().waitFor()
+    await expectDashboard(frame, { status: 'ready', name: city, temperature: 26 })
     assert.ok(trace.fixtures.some((item) => item.kind === 'search'))
     assert.ok(trace.fixtures.some((item) => item.kind === 'forecast' && !item.locationPresent))
 
-    const locate = panel.getByRole('button', { name: /^(?:locate me|定位当前)$/i })
+    const locate = qa(frame, 'live-weather-locate')
     const consent = qa(page, 'xiaomi-current-location-dialog')
     await locate.click()
     await consent.waitFor()
@@ -248,16 +481,26 @@ async function exerciseDesktop(browser, origin) {
     await consent.waitFor()
     assert.equal(await page.evaluate(() => window.__qaNextWeather.geo), 2)
     assert.equal(trace.fixtures.filter((item) => item.locationPresent || item.kind === 'reverse').length, 0)
+    holdNewPlace = true
     await qa(page, 'xiaomi-current-location-continue').click()
+    await expectDashboard(frame, { status: 'loading', name: geoCity })
+    const pending = await child.evaluate(() => window.__qaNextWeather.latest)
+    assert.equal(pending.observation, null, 'Switching to a new place must not relabel the old forecast')
+    postConsentForecast.release()
     await expectHostWeather(child, geoCity, 18, 1)
-    await panel.getByText(new RegExp(geoCity)).first().waitFor()
+    await expectDashboard(frame, { status: 'ready', name: geoCity, temperature: 18 })
     assert.equal(trace.fixtures.filter((item) => item.kind === 'reverse' && item.locationPresent).length, 1)
     assert.ok(trace.fixtures.some((item) => item.kind === 'forecast' && item.locationPresent))
     assert.equal(await child.evaluate(() => window.__qaNextWeather.geo), 0)
     assertIsolation(trace)
 
-    await panel.getByRole('button', { name: /^(?:World Map|世界地图)$/i }).click()
-    const home = frame.getByRole('button', { name: /back to lifeboard|返回 lifeboard/i })
+    await qa(frame, 'live-weather-location-picker').click()
+    await page.waitForURL('**/weather/cities')
+    assert.equal(await qa(page, 'react-weather-experience').count(), 0)
+    await page.goBack()
+    await expectDashboard(frame, { status: 'ready', name: geoCity, temperature: 18 })
+    await frame.locator('summary[aria-label="More weather actions"]').click()
+    const home = frame.getByRole('button', { name: /^(?:back to lifeboard|返回 lifeboard)$/i })
     await home.focus()
     await home.press('Enter')
     await page.waitForURL('**/app')
@@ -272,7 +515,7 @@ async function exerciseDesktop(browser, origin) {
     }
     assert.deepEqual(uncaught, [])
     assertIsolation(trace)
-  } finally { await context.close() }
+  } finally { postConsentForecast.release(); await context.close() }
 }
 
 async function exerciseMobile(browser, origin) {
@@ -291,6 +534,10 @@ async function exerciseMobile(browser, origin) {
     const badge = qa(frame, 'react-weather-badge')
     await badge.waitFor()
     assert.ok(await badge.evaluate((element) => element === document.activeElement))
+    await qa(frame, 'live-weather-close-preview').click()
+    await expectDashboard(frame, { status: 'empty' })
+    assert.equal(await qa(frame, 'react-weather-panel').count(), 0)
+    assert.equal(await qa(frame, 'react-weather-canvas').count(), 0, 'Exit preview restores the neutral empty-state backdrop')
     assert.equal(await child.evaluate(() => document.documentElement.scrollWidth), viewport.width)
     assert.equal(await page.evaluate(() => window.__qaNextWeather.geo), 0)
     assert.equal(await child.evaluate(() => window.__qaNextWeather.geo), 0)
@@ -316,9 +563,10 @@ try {
     ...(process.env.QA_CHROMIUM ? { executablePath: process.env.QA_CHROMIUM }
       : process.env.LIFEBOARD_QA_CHANNEL ? { channel: process.env.LIFEBOARD_QA_CHANNEL } : {}),
   })
+  await exerciseDashboard(browser, origin)
   await exerciseDesktop(browser, origin)
   await exerciseMobile(browser, origin)
-  console.log('Next /weather production QA passed: desktop + mobile, 7 presets, keyboard/time/theme, host forecast parity and consent isolation, Vue utility routes, ' + fontCount + ' local Inter assets.')
+  console.log('Next /weather production QA passed: live desktop and mobile forecast/dashboard, loading/refresh/cache/error, 7 explicit presets, keyboard/time/theme, consent isolation, Vue utility routes, ' + fontCount + ' local Inter assets.')
 } finally {
   await browser?.close()
   await new Promise((resolve, reject) => server.httpServer.close((error) => error ? reject(error) : resolve()))

@@ -144,6 +144,7 @@ let prefersForcedColors: MediaQueryList | null = null
 let viewport: VisualViewport | null | undefined
 let activeFrame: number | null = null
 let previousTime: number | null = null
+let lastAnimationFrameTime: number | null = null
 let lastLight = 0
 let onScreen = false
 let measured = false
@@ -321,6 +322,13 @@ function frame(time: number) {
     previousTime = null
     return
   }
+  // A repeated RAF timestamp cannot advance or repaint this canvas. Keep any
+  // pending geometry/scenario work for the next animation timestamp instead.
+  if (time === lastAnimationFrameTime) {
+    schedule()
+    return
+  }
+  lastAnimationFrameTime = time
   frameCount += 1
   refresh()
   if (measured && mayAnimate()) {

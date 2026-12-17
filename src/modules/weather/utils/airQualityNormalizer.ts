@@ -14,8 +14,9 @@ function optionalUnit(value: unknown) {
   return typeof value === 'string' && value.trim().length > 0 ? value : null
 }
 
-function requireNumber(value: unknown, field: string) {
-  if (!isValidAirQualityNumber(value)) {
+function requireCoordinate(value: unknown, field: 'latitude' | 'longitude') {
+  const limit = field === 'latitude' ? 90 : 180
+  if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > limit) {
     throw new OpenMeteoAirQualityServiceError(
       'incomplete',
       `Open-Meteo Air Quality returned an invalid ${field}.`,
@@ -57,8 +58,8 @@ export function normalizeOpenMeteoAirQuality(
 
   return {
     locationId: createAirQualityLocationId(location),
-    latitude: requireNumber(response.latitude, 'latitude'),
-    longitude: requireNumber(response.longitude, 'longitude'),
+    latitude: requireCoordinate(response.latitude, 'latitude'),
+    longitude: requireCoordinate(response.longitude, 'longitude'),
     observedAt: requireString(response.current.time, 'observation time'),
     fetchedAt: new Date().toISOString(),
     timezone: requireString(response.timezone, 'timezone'),

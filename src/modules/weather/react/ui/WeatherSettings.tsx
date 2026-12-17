@@ -108,7 +108,7 @@ function ToolbarBtn({ icon, active, onClick, title, activeClass }: {
 
 /* ── main component ───────────────────────────────────────── */
 
-export default function WeatherSettings() {
+export default function WeatherSettings({ startExpanded = false }: { startExpanded?: boolean } = {}) {
     const {
         weather, setWeather, config, setConfig, transition, setTransitionConfig,
         isAuto, isLocating, toggleAuto, soundEnabled, setSoundEnabled,
@@ -117,23 +117,23 @@ export default function WeatherSettings() {
     } = useWeather();
     const { t, locale, setLocale, temperatureUnit, setTemperatureUnit, theme, setTheme } = useI18n();
 
-    const [isOpen, setIsOpen] = useState(false);
+    const [isOpen, setIsOpen] = useState(startExpanded);
     const [menuOpen, setMenuOpen] = useState(false);
     const [mapOpen, setMapOpen] = useState(false);
     const [paramsOpen, setParamsOpen] = useState(true);
     const [forecastOpen, setForecastOpen] = useState(true);
     useEffect(() => {
-        setIsOpen(window.matchMedia('(min-width: 768px)').matches);
+        setIsOpen(startExpanded || window.matchMedia('(min-width: 768px)').matches);
         setParamsOpen(readConfigFromLocalStorage(CONFIG_STORAGE_KEYS.paramsOpen) !== 'off');
         setForecastOpen(readConfigFromLocalStorage(CONFIG_STORAGE_KEYS.forecastOpen) !== 'off');
-    }, []);
+    }, [startExpanded]);
 
     const weatherTypeScrollRef = useRef<HTMLDivElement>(null);
     const badgeRef = useRef<HTMLButtonElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
     const mapTrigger = useRef<HTMLButtonElement>(null);
     const search = useWeatherSearch(searchLocations, chooseLocation);
-    const restoreFocus = useRef<'panel' | 'badge' | null>(null);
+    const restoreFocus = useRef<'panel' | 'badge' | null>(startExpanded ? 'panel' : null);
 
     function openPanel() {
         restoreFocus.current = 'panel';

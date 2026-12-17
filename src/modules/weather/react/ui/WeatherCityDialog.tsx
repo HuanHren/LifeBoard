@@ -20,9 +20,14 @@ export function WeatherCityDialog({ searchLocations, chooseLocation, openCities,
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
+  function dismiss() {
+    // Release the browser's modal focus lock before the parent restores its trigger focus.
+    if (dialog.current?.open) dialog.current.close()
+    onClose()
+  }
   const search = useWeatherSearch(searchLocations, id => {
     chooseLocation(id)
-    onClose()
+    dismiss()
   })
 
   useEffect(() => {
@@ -38,14 +43,14 @@ export function WeatherCityDialog({ searchLocations, chooseLocation, openCities,
       ref={dialog}
       aria-labelledby={title}
       data-qa="react-weather-city-dialog"
-      onCancel={event => { event.preventDefault(); onClose() }}
-      onClick={event => { if (event.target === event.currentTarget) onClose() }}
+      onCancel={event => { event.preventDefault(); dismiss() }}
+      onClick={event => { if (event.target === event.currentTarget) dismiss() }}
       className="weather-city-dialog m-auto w-[92vw] max-w-md rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-bg)] p-0 text-[var(--text-primary)] shadow-[var(--panel-shadow)] backdrop-blur-2xl"
     >
       <div className="p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 id={title} className="flex items-center gap-2 text-[15px] font-semibold"><Globe size={16} />{t('manageCities')}</h2>
-          <button type="button" aria-label={t('closePanel')} className="rounded-lg p-1.5 hover:bg-[var(--surface-hover)]" onClick={onClose}><X size={16} /></button>
+          <button type="button" aria-label={t('closePanel')} className="rounded-lg p-1.5 hover:bg-[var(--surface-hover)]" onClick={dismiss}><X size={16} /></button>
         </div>
         <input {...search.getInputProps(t('searchPlaceholder'))} placeholder={t('searchPlaceholder')}
           className="h-9 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-[var(--text-80)]" />
@@ -66,11 +71,11 @@ export function WeatherCityDialog({ searchLocations, chooseLocation, openCities,
           </p>
         )}
         <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-[var(--divider)] pt-3">
-          <button type="button" onClick={() => { onClose(); onBack() }} className="mr-auto text-xs text-[var(--text-60)] underline underline-offset-2">{t('backToLifeBoard')}</button>
+          <button type="button" onClick={() => { dismiss(); onBack() }} className="mr-auto text-xs text-[var(--text-60)] underline underline-offset-2">{t('backToLifeBoard')}</button>
           {hasSelectedLocation && (
-            <button type="button" onClick={() => { followSavedLocation(); onClose() }} className="rounded-lg border border-[var(--border-hover)] px-2.5 py-1.5 text-xs hover:bg-[var(--surface-hover)]">{t('savedLocation')}</button>
+            <button type="button" onClick={() => { followSavedLocation(); dismiss() }} className="rounded-lg border border-[var(--border-hover)] px-2.5 py-1.5 text-xs hover:bg-[var(--surface-hover)]">{t('savedLocation')}</button>
           )}
-          <button type="button" onClick={() => { onClose(); openCities() }} className="rounded-lg border border-[var(--border-hover)] px-2.5 py-1.5 text-xs hover:bg-[var(--surface-hover)]">{t('manageCities')}</button>
+          <button type="button" onClick={() => { dismiss(); openCities() }} className="rounded-lg border border-[var(--border-hover)] px-2.5 py-1.5 text-xs hover:bg-[var(--surface-hover)]">{t('manageCities')}</button>
         </div>
       </div>
     </dialog>

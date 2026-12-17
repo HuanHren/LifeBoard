@@ -97,11 +97,25 @@ async function prepareContext(browser, origin, options = {}) {
     // Observe geometry actually emitted by the renderer, independently of its
     // normalized cloud inputs. Draw targets here are procedural OffscreenCanvases.
     const nativeRaf = window.requestAnimationFrame
-    let rafTime = null
-    window.__qaWeatherRaf = { lastFrame: null, framePaints: 0, duplicateFramePaints: 0 }
+    const weatherCallbacks = new WeakSet()
+    const weatherCanvases = new WeakSet()
+    let rafTime = null, rafCallback = null, repeating = false
+    window.__qaWeatherRaf = {
+      lastFrame: null, framePaints: 0, duplicateFramePaints: 0, distinctCanvases: 0,
+      repeatBudget: 0, repeatStamp: null, repeatedDeliveries: 0, repeatedPaints: 0,
+    }
     window.requestAnimationFrame = (callback) => nativeRaf.call(window, (timestamp) => {
+      const probe = window.__qaWeatherRaf
+      repeating = probe.repeatBudget > 0 && weatherCallbacks.has(callback)
+      if (repeating) {
+        probe.repeatStamp ??= timestamp
+        timestamp = probe.repeatStamp
+        probe.repeatBudget--
+        probe.repeatedDeliveries++
+      }
       rafTime = timestamp
-      try { callback(timestamp) } finally { rafTime = null }
+      rafCallback = callback
+      try { callback(timestamp) } finally { rafTime = null; rafCallback = null; repeating = false }
     })
     const nativeDrawImage = CanvasRenderingContext2D.prototype.drawImage
     const nativeClearRect = CanvasRenderingContext2D.prototype.clearRect
@@ -141,7 +155,13 @@ async function prepareContext(browser, origin, options = {}) {
         window.__qaWeatherPaint = []
         const probe = window.__qaWeatherRaf
         if (rafTime !== null) {
+          if (rafCallback) weatherCallbacks.add(rafCallback)
+          if (!weatherCanvases.has(this.canvas)) {
+            weatherCanvases.add(this.canvas)
+            probe.distinctCanvases++
+          }
           probe.framePaints++
+          if (repeating) probe.repeatedPaints++
           if (probe.lastFrame === rafTime) probe.duplicateFramePaints++
           probe.lastFrame = rafTime
         }
@@ -294,6 +314,29 @@ async function assertCanvas(page) {
   assert.equal(await canvas.getAttribute('aria-hidden'), 'true')
 }
 
+async function verifyRepeatedFrameStamp(page) {
+  const read = () => page.evaluate(() => window.__qaWeatherRaf)
+  // Poll via timers so the two deliberately equal callback stamps belong only
+  // to the already-observed production weather frame, not the test runner.
+  await page.waitForFunction(() => window.__qaWeatherRaf.framePaints >= 8, undefined, { polling: 20 })
+  await page.evaluate(() => {
+    const probe = window.__qaWeatherRaf
+    probe.repeatBudget = 2
+    probe.repeatStamp = null
+    probe.repeatedDeliveries = 0
+    probe.repeatedPaints = 0
+  })
+  await page.waitForFunction(() => window.__qaWeatherRaf.repeatedDeliveries === 2, undefined, { polling: 20 })
+  const result = await read()
+  assert.equal(result.distinctCanvases, 1, 'RAF probe observes one actual weather canvas')
+  assert.equal(result.duplicateFramePaints, 0, 'exactly one canvas paint per actual animation timestamp')
+  assert.equal(result.repeatedPaints, 1, 'two deliveries of the same stamp produce one physical paint')
+  await page.waitForFunction(({ framePaints, repeatStamp }) => {
+    const probe = window.__qaWeatherRaf
+    return probe.framePaints > framePaints && probe.lastFrame > repeatStamp
+  }, result, { polling: 20 })
+}
+
 async function verifyEffects(browser, origin) {
   const { context, page, pageErrors, artworkRequests } = await prepareContext(browser, origin)
   try {
@@ -344,6 +387,7 @@ async function verifyEffects(browser, origin) {
     assert.ok(previewState(humanTime).waterLevel < humanTime.height * 0.2, 'human-time rain should not instantaneously flood the scene')
     assert.equal(await sound.isChecked(), false)
     assert.deepEqual(await audioStates(), [])
+    await verifyRepeatedFrameStamp(page)
     await page.evaluate(() => window.__lifeBoardWeatherEffectsQA.pause(true))
     await verifyPhysicsAndGeometry(page, { scenario, reset, drain })
 
@@ -386,6 +430,7 @@ async function verifyEffects(browser, origin) {
     await quality.selectOption('high')
     const framePaints = await page.evaluate(() => window.__qaWeatherRaf)
     assert.ok(framePaints.framePaints >= 10)
+    assert.equal(framePaints.distinctCanvases, 1)
     assert.equal(framePaints.duplicateFramePaints, 0, 'exactly one canvas paint per actual animation timestamp')
     await assertProceduralOnly(page, artworkRequests)
     await page.locator('.weather-hero a[href="/weather/cities"]').click()
@@ -980,10 +1025,19 @@ try {
     ...(process.env.LIFEBOARD_QA_CHANNEL || process.platform === 'win32'
       ? { channel: process.env.LIFEBOARD_QA_CHANNEL || 'msedge' } : {}),
     headless: true,
+    ...(process.env.QA_CHROMIUM ? { executablePath: process.env.QA_CHROMIUM } : {}),
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=user-gesture-required'],
   })
   const refineFocus = process.env.QA_REFINE_FOCUS
-  if (refineFocus === 'mixtures') {
+  if (refineFocus === 'raf-stamp') {
+    const { context, page } = await prepareContext(browser, origin)
+    try {
+      await presentPreview(page, origin)
+      await control(page, 'scenario').selectOption('rain')
+      await page.evaluate(() => window.__lifeBoardWeatherEffectsQA.pause(false))
+      await verifyRepeatedFrameStamp(page)
+    } finally { await context.close() }
+  } else if (refineFocus === 'mixtures') {
     await verifyMixedWeatherAndBolt(browser, origin)
     await verifyPhysicalWeatherMix(browser, origin)
   } else if (refineFocus === 'geometry') {

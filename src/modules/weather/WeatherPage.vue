@@ -6,11 +6,15 @@ import XiaomiCurrentLocationDialog from '@/modules/weather/components/XiaomiCurr
 import { useCurrentLocationWeather } from '@/modules/weather/composables/useCurrentLocationWeather'
 import { useWeatherStore } from '@/modules/weather/stores/weather'
 import { formatLocationName } from '@/modules/weather/utils/weatherFormatting'
-import { localizeCurrentLocationResolutionError, localizeWeatherError } from '@/modules/weather/utils/weatherI18n'
+import { localizeAdviceItem, localizeCurrentLocationResolutionError, localizeWeatherCondition, localizeWeatherError } from '@/modules/weather/utils/weatherI18n'
+import { getAirQualityCategory } from '@/modules/weather/utils/airQuality'
+import { createAirQualityLocationId } from '@/modules/weather/utils/airQualityNormalizer'
+import type { TranslationKey } from '@/i18n/keys'
 import type { WeatherLocation } from '@/modules/weather/types/weather'
 import { DEFAULT_HOST_STATE, readWeatherChildMessage, weatherEnvelope, WEATHER_EXPERIENCE_PATH,
   type WeatherHostPayload, type WeatherNav } from '@/modules/weather/react/weatherBridge'
-import { weatherDisplayPayload } from '@/modules/weather/react/weatherModel'
+import { liveWeatherPresentation } from '@/modules/weather/react/liveWeatherState'
+import { weatherDisplayPayload, weatherSnapshotsMatchLocation } from '@/modules/weather/react/weatherModel'
 
 const isLegacyQa = import.meta.env.VITE_ENABLE_WEATHER_EFFECTS_QA === 'true' && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
 const LegacyWeather = isLegacyQa ? defineAsyncComponent(() => import('./LegacyWeatherQaPage.vue')) : null
@@ -23,6 +27,7 @@ const failed = shallowRef(false)
 const selectionFailed = shallowRef(false)
 let readyTimer: ReturnType<typeof setTimeout> | undefined
 let searchEpoch = 0
+let selectionEpoch = 0
 let optionSequence = 0
 const candidates = new Map<string, WeatherLocation>()
 const names = { home: 'workspace', cities: 'weather-cities', 'long-range': 'weather-15-day' } as const satisfies Record<WeatherNav, string>
@@ -38,21 +43,55 @@ const workflow = useCurrentLocationWeather({
 })
 const { dialogOpen, dialogMode, selectedCandidateIndex, errorCode, isBusy, candidates: deviceCandidates } = workflow
 const geoError = computed(() => localizeCurrentLocationResolutionError(errorCode.value, t))
+const intendedLocation = computed(() => store.pendingForecastLocation ?? store.selectedLocation)
+const acceptedSnapshot = computed(() => {
+  const snapshot = store.weather
+  return snapshot && weatherSnapshotsMatchLocation(snapshot, intendedLocation.value) ? snapshot : null
+})
 const locationLabel = computed(() => {
-  const city = store.weather?.location ?? store.selectedLocation
+  const city = acceptedSnapshot.value?.location ?? intendedLocation.value
   return city ? formatLocationName(city) : ''
 })
 const language = computed(() => locale.value === 'zh-CN' ? 'zh' as const : 'en' as const)
-const bridgeState = computed(() => ({
-  ...DEFAULT_HOST_STATE,
-  ...(store.weather ? weatherDisplayPayload(store.weather, locationLabel.value) : {}),
-  language: language.value,
-  locationMessage: selectionFailed.value ? t('weather.cities.selectionFailed')
-    : dialogOpen.value ? null : geoError.value ?? (store.forecastError ? localizeWeatherError(store.forecastError, t) : null),
-  hasSelectedLocation: Boolean(store.selectedLocation ?? store.weather?.location),
-  isLocating: isBusy.value || store.forecastStatus === 'loading',
-  lastUpdated: store.lastUpdatedAt,
-}))
+const airQualityLabel = computed(() => {
+  const air = store.displayAirQuality
+  const snapshot = acceptedSnapshot.value
+  if (!air || !snapshot || air.locationId !== createAirQualityLocationId(snapshot.location)) return null
+  const value = air.usAqi ?? air.europeanAqi
+  const scale = air.usAqi !== null ? 'us-aqi' : 'european-aqi'
+  const category = getAirQualityCategory(scale, value)
+  if (value === null || !category) return null
+  const label = t(`weather.airQuality.category.${scale}.${category.categoryId}` as TranslationKey)
+  return { value: Math.round(value), category: label }
+})
+const bridgeState = computed(() => {
+  const snapshot = acceptedSnapshot.value
+  const payload = snapshot ? weatherDisplayPayload(snapshot, locationLabel.value, (code) =>
+    localizeWeatherCondition({ code, label: '', shortLabel: '' }, t)) : null
+  if (payload?.observation.advice) {
+    payload.observation.advice = {
+      ...payload.observation.advice,
+      items: payload.observation.advice.items.map((item) => ({ ...item, ...localizeAdviceItem(item, t) })),
+    }
+  }
+  return {
+    ...DEFAULT_HOST_STATE,
+    ...payload,
+    ...liveWeatherPresentation({
+      initialized: store.isInitialized, hasIntendedLocation: Boolean(intendedLocation.value),
+      hasMatchingSnapshot: Boolean(snapshot), forecastStatus: store.forecastStatus,
+      freshness: store.dataFreshness, selectionFailed: selectionFailed.value,
+    }),
+    language: language.value,
+    airQuality: airQualityLabel.value,
+    locationLabel: locationLabel.value,
+    locationMessage: selectionFailed.value ? t('weather.cities.selectionFailed')
+      : dialogOpen.value ? null : geoError.value ?? (store.forecastError ? localizeWeatherError(store.forecastError, t) : null),
+    hasSelectedLocation: Boolean(intendedLocation.value),
+    isLocating: isBusy.value,
+    lastUpdated: snapshot ? store.lastUpdatedAt : null,
+  }
+})
 
 function syncFrame() { if (ready.value) post({ type: 'state', state: bridgeState.value }) }
 watch(bridgeState, syncFrame)
@@ -74,13 +113,20 @@ async function receive(event: MessageEvent) {
       break
     case 'locate':
       if (!isBusy.value && !dialogOpen.value) {
+        selectionEpoch += 1
         selectionFailed.value = false
         void workflow.requestCurrentLocation()
       }
       break
-    case 'refresh':
-      if (store.selectedLocation && store.forecastStatus !== 'loading') void store.retryForecast()
+    case 'refresh': {
+      const city = intendedLocation.value
+      if (!city || store.forecastStatus === 'loading') break
+      const selected = store.selectedLocation
+      selectionFailed.value = false
+      if (selected && createAirQualityLocationId(selected) === createAirQualityLocationId(city)) void store.retryForecast()
+      else void store.selectLocation(city)
       break
+    }
     case 'search': {
       if (message.query.length < 2) {
         post({ type: 'search-results', id: message.id, results: [] })
@@ -103,7 +149,9 @@ async function receive(event: MessageEvent) {
       if (!city) break
       candidates.clear()
       selectionFailed.value = false
+      const request = ++selectionEpoch
       const successful = await store.selectLocation(city)
+      if (request !== selectionEpoch) break
       selectionFailed.value = !successful
       post({ type: 'selected', successful, id: message.id })
       break
@@ -123,12 +171,13 @@ onBeforeUnmount(() => {
   if (!isLegacyQa) store.clearSearchResults()
   candidates.clear()
   searchEpoch += 1
+  selectionEpoch += 1
 })
 </script>
 
 <template>
   <component :is="LegacyWeather" v-if="LegacyWeather" />
-  <section v-else class="relative h-dvh w-full overflow-hidden bg-sky-300" aria-labelledby="weather-hero-title">
+  <section v-else class="relative h-dvh w-full overflow-hidden bg-slate-950" aria-labelledby="weather-hero-title">
     <h1 id="weather-hero-title" class="sr-only">{{ locationLabel || t('weather.page.title') }}</h1>
     <iframe
       ref="iframe"

@@ -1,21 +1,27 @@
 import type { ForecastData, WeatherData } from './weatherTypes'
+import type { LiveWeatherObservation } from './weatherModel'
+import type { LiveWeatherPresentation } from './liveWeatherState'
 
 export const WEATHER_BRIDGE_CHANNEL = 'lifeboard:weather-experience'
 export const weatherEnvelope = { channel: WEATHER_BRIDGE_CHANNEL, version: 1 } as const
 export const WEATHER_EXPERIENCE_PATH = '/weather-experience/index.html'
 export type WeatherNav = 'home' | 'cities' | 'long-range'
 export interface WeatherSearchOption { id: string; label: string }
-export interface WeatherHostState {
+export interface WeatherHostState extends LiveWeatherPresentation {
   language: 'zh' | 'en'
   weatherData: WeatherData | null
   forecastData: ForecastData | null
   localHour: number | null
+  observation: LiveWeatherObservation | null
+  airQuality: { value: number; category: string } | null
+  locationLabel: string
   locationMessage: string | null
   hasSelectedLocation: boolean
   isLocating: boolean
   lastUpdated: string | null
 }
 export const DEFAULT_HOST_STATE: WeatherHostState = {
+  status: 'loading', refreshing: false, stale: false, observation: null, airQuality: null, locationLabel: '',
   language: 'en', weatherData: null, forecastData: null, localHour: null, locationMessage: null,
   hasSelectedLocation: false, isLocating: false, lastUpdated: null,
 }

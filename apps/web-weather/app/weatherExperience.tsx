@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { WeatherContext, type WeatherContextValue } from '../../../src/modules/weather/react/WeatherContext'
 import { DEFAULT_CONFIG, type WeatherConfig, type WeatherTransitionConfig, type WeatherType } from '../../../src/modules/weather/react/weatherTypes'
 import { DEFAULT_HOST_STATE, weatherEnvelope, type WeatherChildPayload, type WeatherHostPayload, type WeatherNav, type WeatherSearchOption } from '../../../src/modules/weather/react/weatherBridge'
+import { liveWeatherThermalTone } from '../../../src/modules/weather/react/liveWeatherState'
 import { presetableWeather, sceneForecastConfig } from '../../../src/modules/weather/react/weatherModel'
 import { useSceneAudio } from '../../../src/modules/weather/react/useSceneAudio'
 import WeatherScene from '../../../src/modules/weather/react/scene/WeatherScene'
 import WeatherSettings from '../../../src/modules/weather/react/ui/WeatherSettings'
-import { I18nProvider } from '../../../src/modules/weather/react/ui/i18n'
+import LiveWeatherDashboard from '../../../src/modules/weather/react/ui/LiveWeatherDashboard'
+import { I18nProvider, useI18n } from '../../../src/modules/weather/react/ui/i18n'
 
 function hasHost() { return typeof window !== 'undefined' && window.parent !== window }
 function send(payload: WeatherChildPayload) {
@@ -22,17 +24,24 @@ function navigate(target: WeatherNav) {
   else window.location.assign(localPaths[target])
 }
 
+function PreviewControls({ onExit }: { onExit: () => void }) {
+  const { t } = useI18n()
+  return <aside className="lb-preview-controls" aria-label={t('livePreview')} data-qa="live-weather-preview-controls">
+    <WeatherSettings startExpanded />
+    <button type="button" className="lb-preview-close" data-qa="live-weather-close-preview" onClick={onExit}>{t('liveExitPreview')}</button>
+  </aside>
+}
+
 type SearchWaiter = { timer: ReturnType<typeof setTimeout>; resolve: (results: WeatherSearchOption[]) => void; reject: (error: Error) => void }
 
 export default function WeatherExperience() {
   const pending = useRef(new Map<number, SearchWaiter>())
   const sequence = useRef(0)
   const [host, setHost] = useState(DEFAULT_HOST_STATE)
-  const [mode, setMode] = useState<'manual' | 'forecast' | null>(null)
+  const [mode, setMode] = useState<'manual' | 'forecast'>('forecast')
   const [preset, setPreset] = useState<WeatherType>('sunny')
   const [manual, setManualConfig] = useState<WeatherConfig>(DEFAULT_CONFIG)
   const [duration, setDuration] = useState(.5)
-  const [fps, setFps] = useState(60)
   const [immersive, setImmersiveState] = useState(false)
   const [autoPause, setAutoPauseState] = useState(false)
   const [paused, setPaused] = useState(false)
@@ -92,12 +101,28 @@ export default function WeatherExperience() {
     })
   }, [])
 
-  const isAuto = mode !== null ? mode === 'forecast' : host.hasSelectedLocation
-  const forecast = isAuto ? host.weatherData : null
-  const weather = forecast?.type ?? preset
-  const config = forecast ? sceneForecastConfig(forecast, host.localHour ?? manual.time) : manual
-  const { soundEnabled, setSoundEnabled, playThunder } = useSceneAudio(weather, config, paused)
+  const preview = mode === 'manual'
+  const live = host.weatherData
+  const isAuto = !preview && host.hasSelectedLocation
+  const forecast = preview ? null : live
+  const hasScene = preview || Boolean(forecast)
+  const weather = preview ? preset : forecast?.type ?? 'cloudy'
+  const liveConfig = live ? sceneForecastConfig(live, host.localHour ?? 12) : null
+  const config = preview ? manual : liveConfig ?? DEFAULT_CONFIG
+  const { soundEnabled, setSoundEnabled, playThunder } = useSceneAudio(weather, config, paused || !preview)
   const sunProgress = forecast?.sunProgress ?? .5
+  const thermal = liveWeatherThermalTone(host.observation?.temperature, host.observation?.units.temperature)
+  function onPreview() {
+    setPreset(live?.type ?? 'sunny')
+    if (liveConfig) setManualConfig(liveConfig)
+    setMode('manual')
+  }
+  function onBackToForecast() {
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {})
+    setImmersiveState(false)
+    setMode('forecast')
+  }
+  function useCurrentLocation() { if (hasHost()) send({ type: 'locate' }); else navigate('cities') }
   const setTransitionConfig = (next: Partial<WeatherTransitionConfig>) => {
     if (typeof next.duration === 'number' && Number.isFinite(next.duration)) setDuration(Math.max(.5, Math.min(8, next.duration)))
   }
@@ -109,7 +134,7 @@ export default function WeatherExperience() {
     transition: { from: weather, to: weather, duration, active: false, progress: 1 }, setTransitionConfig,
     setWeather(next) { setMode('manual'); setPreset(next); setManualConfig(presetableWeather(next, config.time)) },
     setConfig(next) { if (isAuto) setPreset(weather); setMode('manual'); setManualConfig({ ...config, ...next }) },
-    toggleAuto() { if (hasHost()) send({ type: 'locate' }); else navigate('cities') },
+    toggleAuto: useCurrentLocation,
     followSavedLocation() { if (host.hasSelectedLocation) { setMode('forecast'); send({ type: 'refresh' }) } },
     searchLocations, chooseLocation(resultId) { send({ type: 'choose', id: ++sequence.current, resultId }) },
     openCities() { navigate('cities') }, openLongRange() { navigate('long-range') }, onBack() { navigate('home') },
@@ -127,11 +152,20 @@ export default function WeatherExperience() {
 
   return <I18nProvider initialLanguage={host.language}>
     <WeatherContext.Provider value={context}>
-      <WeatherScene weather={weather} sunProgress={sunProgress} config={config} paused={paused} duration={duration} onLightningStrike={playThunder} onFpsUpdate={setFps} />
-      <main className="relative min-h-screen" data-qa="next-weather-page">
-        <h1 className="sr-only">Web Weather</h1>
-        <WeatherSettings />
-        {!immersive && <p aria-hidden="true" className="pointer-events-none absolute top-6 right-2.5 text-right text-xs text-[var(--text-60)] font-mono">{fps} FPS</p>}
+      {hasScene
+        ? <WeatherScene weather={weather} sunProgress={sunProgress} config={config} paused={paused} duration={duration} onLightningStrike={playThunder} />
+        : <div className="lb-weather-neutral-sky" aria-hidden="true" data-qa="live-weather-neutral-scene" />}
+      {forecast && <div className="lb-weather-ambient" aria-hidden="true" data-qa="live-weather-ambient"
+        data-thermal={thermal} data-daypart={forecast.isDay ? 'day' : 'night'} data-scene={forecast.type} />}
+      <main className="relative min-h-screen" data-qa="next-weather-page"
+        data-weather-mode={preview ? 'preview' : 'live'} data-weather-status={host.status}>
+        <LiveWeatherDashboard observation={host.observation} status={host.status} refreshing={host.refreshing}
+          stale={host.stale} airQuality={host.airQuality} updatedAt={host.lastUpdated}
+          locationLabel={host.locationLabel} message={host.locationMessage} preview={preview}
+          onPreview={onPreview} onBackToForecast={onBackToForecast} onChooseCity={() => navigate('cities')}
+          onLocate={useCurrentLocation} onRefresh={() => send({ type: 'refresh' })}
+          onHome={() => navigate('home')} onLongRange={() => navigate('long-range')} />
+        {preview && <PreviewControls onExit={onBackToForecast} />}
       </main>
     </WeatherContext.Provider>
   </I18nProvider>

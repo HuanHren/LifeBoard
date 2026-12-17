@@ -2,10 +2,51 @@
 @source '../../../src/modules/weather/react';
 
 html, body { min-height: 100%; margin: 0; }
-body { font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+body { background-color: #151f30; font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
 [role='button'], button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid #1160a6; outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.lb-weather-neutral-sky {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(155deg, #1e324b, #28394e 54%, #202d3f);
+}
+.lb-preview-close {
+  position: fixed;
+  right: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 95;
+  min-height: 44px;
+  border-radius: 999px;
+  background: #08192f;
+  color: #fff;
+  border: 1px solid #95b4d6;
+  padding: .45rem .85rem;
+  font-size: .85rem;
+  font-weight: 650;
+}
+@media (min-width: 768px) {
+  .lb-preview-controls [data-qa=react-weather-panel],
+  .lb-preview-controls [data-qa=react-weather-badge] { left: auto; right: 1rem; }
+}
+
+/* The live temperature grades the atmosphere without tinting text or manual demo art. */
+.lb-weather-ambient {
+  --weather-temperature-glow: transparent;
+  --weather-night-scrim: transparent;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 8% 20%, var(--weather-temperature-glow), transparent 78%),
+    linear-gradient(120deg, var(--weather-night-scrim), transparent);
+  transition: background 450ms ease;
+}
+.lb-weather-ambient[data-thermal="cold"] { --weather-temperature-glow: rgb(69 161 216 / 20%); }
+.lb-weather-ambient[data-thermal="hot"] { --weather-temperature-glow: rgb(242 142 55 / 20%); }
+.lb-weather-ambient[data-daypart="night"] { --weather-night-scrim: rgb(6 12 27 / 44%); }
+.lb-weather-ambient[data-daypart="night"][data-scene="sunny"] { --weather-night-scrim: rgb(6 12 27 / 18%); }

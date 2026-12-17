@@ -617,88 +617,110 @@ async function checkReactWeather(page, iframe, route, viewport, failures) {
     fail('weather-react-frame', 'The Weather iframe did not expose a readable document.')
     return
   }
-  const main = child.locator('[data-qa="next-weather-page"]')
-  const badge = child.locator('[data-qa="react-weather-badge"]')
-  const panel = child.locator('[data-qa="react-weather-panel"]')
-  const close = panel.getByRole('button', { name: /^(Close Panel|关闭面板)$/i })
+  const dashboard = child.locator('[data-qa="live-weather-root"]')
+  const hero = child.locator('[data-qa="live-weather-hero"]')
+  const picker = child.locator('[data-qa="live-weather-location-picker"]')
   try {
-    await main.waitFor({ state: 'visible', timeout: 10_000 })
-    if (await close.isVisible()) await close.press('Escape', { timeout: 5_000 })
-    await badge.waitFor({ state: 'visible', timeout: 5_000 })
-    await badge.focus({ timeout: 5_000 })
-    if (!(await iframe.evaluate((element) => document.activeElement === element))) {
-      fail('weather-react-frame-focus', 'Focusing the weather badge did not move keyboard focus into the iframe.')
-    }
-    await badge.press('Enter')
-    await close.waitFor({ state: 'visible', timeout: 5_000 })
-    await child.waitForFunction(() => {
-      const p = document.querySelector('[data-qa="react-weather-panel"]')
-      return p?.getAttribute('aria-hidden') === 'false' && p.contains(document.activeElement)
-    }, null, { timeout: 5_000 })
+    await dashboard.waitFor({ state: 'visible', timeout: 10_000 })
+    await hero.locator('[data-qa="live-weather-temperature"]').waitFor({ state: 'visible', timeout: 10_000 })
   } catch (error) {
-    fail('weather-react-panel-open', 'Keyboard could not enter or open the Weather panel: ' + error.message.split('\n')[0])
+    fail('weather-react-live-ready', 'The first screen did not reach seeded live weather: ' + error.message.split('\n')[0])
     await checkAxe(child, route, viewport, failures, 'weather-frame')
     return
   }
 
-  // Run axe with the panel expanded so its accessible names and roles are included.
+  // Scan real forecast content, not the separate parameters interface.
   await checkAxe(child, route, viewport, failures, 'weather-frame')
   const dimensions = await child.evaluate(() => {
     const canvas = document.querySelector('[data-qa="react-weather-canvas"]')
-    const panel = document.querySelector('[data-qa="react-weather-panel"]')
     const canvasRect = canvas?.getBoundingClientRect()
-    const panelRect = panel?.getBoundingClientRect()
     const wide = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)
+    const firstScreen = (selector) => {
+      const element = document.querySelector(selector)
+      const rect = element?.getBoundingClientRect()
+      return Boolean(element?.textContent?.trim() && rect && rect.width > 0 && rect.height > 0 &&
+        rect.left >= -1 && rect.right <= innerWidth + 1 && rect.top >= -1 && rect.bottom <= innerHeight + 1)
+    }
     return {
       width: innerWidth, height: innerHeight, scrollWidth: wide,
       mainCount: document.querySelectorAll('main').length,
       headingCount: document.querySelectorAll('main h1').length,
+      firstScreen: ['live-weather-location', 'live-weather-temperature', 'live-weather-condition'].every((id) =>
+        firstScreen(`[data-qa="${id}"]`)),
       canvasFull: Boolean(canvasRect && canvasRect.width >= innerWidth - 1 && canvasRect.height >= innerHeight - 1),
-      panelFits: Boolean(panelRect && panelRect.left >= -1 && panelRect.right <= innerWidth + 1 && panelRect.bottom <= innerHeight + 1),
       pointerBlockingCanvas: Array.from(document.querySelectorAll('canvas')).some((element) => getComputedStyle(element).pointerEvents !== 'none'),
+      preview: Boolean(document.querySelector('[data-qa="live-weather-preview-marker"], [data-qa="live-weather-preview-controls"]')),
     }
   })
   const hostBounds = await iframe.boundingBox()
   if (!hostBounds || Math.abs(dimensions.width - hostBounds.width) > 2 || Math.abs(dimensions.height - hostBounds.height) > 2) {
     fail('weather-react-viewport', 'React Weather did not use the iframe’s actual rendered viewport.')
   }
-  if (dimensions.scrollWidth > dimensions.width + OVERFLOW_TOLERANCE || !dimensions.panelFits) {
-    fail('weather-react-overflow', `Viewport ${dimensions.width}×${dimensions.height}, scrollWidth ${dimensions.scrollWidth}, panel within viewport ${dimensions.panelFits}.`)
+  if (dimensions.scrollWidth > dimensions.width + OVERFLOW_TOLERANCE) {
+    fail('weather-react-overflow', `Viewport ${dimensions.width}×${dimensions.height}, scrollWidth ${dimensions.scrollWidth}.`)
   }
   if (dimensions.mainCount !== 1 || dimensions.headingCount !== 1) {
     fail('weather-react-landmark', 'The iframe must have one main landmark and one H1.')
   }
+  if (!dimensions.firstScreen) fail('weather-react-first-screen', 'City, temperature and condition must fit in the first iframe viewport.')
+  if (dimensions.preview) fail('weather-react-preview-default', 'Normal entry unexpectedly displayed Preview.')
   if (!dimensions.canvasFull) fail('weather-react-canvas-viewport', 'The weather Canvas did not fill the iframe viewport.')
   if (dimensions.pointerBlockingCanvas) fail('weather-canvas-pointer-events', 'An iframe weather Canvas can receive pointer input.')
 
   try {
-    await panel.locator('[data-qa="react-weather-city-search"]').click({ trial: true, timeout: 5_000 })
-    await panel.getByRole('button', { name: /^(World Map|世界地图)$/i }).click({ timeout: 5_000 })
-    const dialog = child.locator('[data-qa="react-weather-city-dialog"]')
-    await dialog.getByRole('button', { name: /^(Manage cities|管理城市)$/i }).click({ trial: true, timeout: 5_000 })
-    await page.keyboard.press('Escape')
-    await dialog.waitFor({ state: 'hidden', timeout: 5_000 })
+    await picker.focus({ timeout: 5_000 })
+    if (!(await iframe.evaluate((element) => document.activeElement === element)) ||
+        !(await picker.evaluate((element) => element === document.activeElement))) {
+      fail('weather-react-frame-focus', 'Focusing the live city control did not move keyboard focus into the iframe.')
+    }
+    await picker.click({ trial: true, timeout: 5_000 })
+    await child.locator('[data-qa="live-weather-locate"]').click({ trial: true, timeout: 5_000 })
+    await child.locator('[data-qa="live-weather-refresh"]').click({ trial: true, timeout: 5_000 })
   } catch (error) {
-    fail('weather-city-control-hit', 'Could not reach or exit the React city controls: ' + error.message.split('\n')[0])
+    fail('weather-city-control-hit', 'Could not reach the real Weather city, location or refresh controls: ' + error.message.split('\n')[0])
+  }
+
+  let previewStage = 'opening'
+  try {
+    const preview = child.locator('[data-qa="live-weather-preview"]')
+    const controls = child.locator('[data-qa="live-weather-preview-controls"]')
+    await preview.scrollIntoViewIfNeeded({ timeout: 5_000 })
+    await preview.focus({ timeout: 5_000 })
+    await page.keyboard.press('Enter')
+    // The aside contains fixed-position children and itself may have zero height.
+    await controls.waitFor({ state: 'attached', timeout: 5_000 })
+    const closePreview = controls.locator('[data-qa="live-weather-close-preview"]')
+    await closePreview.waitFor({ state: 'visible', timeout: 5_000 })
+    previewStage = 'auditing'
+    // Keep secondary tools covered, separately from the default forecast audit.
+    await checkAxe(child, route, viewport, failures, 'weather-preview-frame')
+    previewStage = 'closing'
+    await closePreview.focus({ timeout: 5_000 })
+    await page.keyboard.press('Enter')
+    await controls.waitFor({ state: 'detached', timeout: 5_000 })
+    previewStage = 'restoring trigger focus'
+    await child.waitForFunction(() => document.activeElement?.matches('[data-qa="live-weather-preview"], [data-qa="live-weather-preview-menu"]'), null, { timeout: 5_000 })
+  } catch (error) {
+    fail('weather-react-preview-focus-return', 'Preview failed while ' + previewStage + ': ' + error.message.split('\n')[0])
+  }
+
+  // Follow the actual bridged actions; dedicated route audits still check each destination independently.
+  try {
+    await child.locator('[data-qa="live-weather-long-range"]').click({ timeout: 5_000 })
+    await page.waitForURL((url) => url.pathname === '/weather/15-day', { timeout: 6_000 })
+  } catch (error) {
+    fail('weather-forecast-control-hit', 'The live 15-day control did not open its LifeBoard route: ' + error.message.split('\n')[0])
   }
 
   try {
-    const forecast = panel.getByRole('button', { name: /^(Weather Forecast|天气预报)$/i })
-    await forecast.waitFor({ state: 'visible', timeout: 8_000 })
-    if (await forecast.getAttribute('aria-expanded') === 'false') await forecast.click({ timeout: 5_000 })
-    await panel.getByRole('button', { name: /^(7 Days|7\s*天)$/i }).click({ timeout: 5_000 })
-    await panel.getByRole('button', { name: /^(View 15-day forecast|查看\s*15\s*天预报)$/i }).click({ trial: true, timeout: 5_000 })
+    if (new URL(page.url()).pathname !== '/weather') await page.goto(route.url, { waitUntil: 'domcontentloaded' })
+    const currentFrame = page.frameLocator('main iframe[data-qa="react-weather-experience"]')
+    await currentFrame.locator('[data-qa="live-weather-temperature"]').waitFor({ state: 'visible', timeout: 10_000 })
+    await currentFrame.locator('[data-qa="live-weather-location-picker"]').focus({ timeout: 5_000 })
+    await page.keyboard.press('Enter')
+    await page.waitForURL((url) => url.pathname === '/weather/cities', { timeout: 6_000 })
   } catch (error) {
-    fail('weather-forecast-control-hit', 'Could not reach the React 15-day forecast control: ' + error.message.split('\n')[0])
-  }
-
-  try {
-    await close.press('Escape', { timeout: 5_000 })
-    await badge.waitFor({ state: 'visible', timeout: 5_000 })
-    await child.waitForFunction(() => document.activeElement?.matches('[data-qa="react-weather-badge"]'), null, { timeout: 5_000 })
-    await badge.click({ trial: true, timeout: 5_000 })
-  } catch (error) {
-    fail('weather-react-panel-focus-return', 'Escape did not close the panel and return focus to the Weather badge: ' + error.message.split('\n')[0])
+    fail('weather-city-navigation', 'The live city picker did not open its LifeBoard route: ' + error.message.split('\n')[0])
   }
 }
 

@@ -399,6 +399,7 @@ export const useWeatherStore = defineStore('weather', () => {
 
   return {
     selectedLocation,
+    pendingForecastLocation,
     searchQuery,
     searchResults,
     weather,
