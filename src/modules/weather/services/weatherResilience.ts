@@ -216,7 +216,7 @@ export function createWeatherResilienceRuntime(
   dependencies: Partial<WeatherResilienceDependencies> = {},
 ) {
   const deps = { ...defaultDependencies, ...dependencies }
-  const inFlight = new Map<string, Promise<WeatherResilienceResult>>()
+  const inFlight = new Map<string, { promise: Promise<WeatherResilienceResult>; signal?: AbortSignal }>()
   const cooldowns = new Map<string, number>()
 
   function inspectCache(request: Pick<WeatherResilienceRequest, 'provider' | 'location' | 'locale'>): WeatherCacheInspection {
@@ -261,6 +261,7 @@ export function createWeatherResilienceRuntime(
     request: WeatherResilienceRequest,
     provider: WeatherProviderId,
   ) {
+    if (request.signal?.aborted) throw abortError()
     const controller = new AbortController()
     let timedOut = false
     const timeout = globalThis.setTimeout(() => {
@@ -270,12 +271,16 @@ export function createWeatherResilienceRuntime(
     const abort = () => controller.abort()
     request.signal?.addEventListener('abort', abort, { once: true })
     try {
-      return await deps.fetchSnapshot({
+      const snapshot = await deps.fetchSnapshot({
         provider,
         location: request.location,
         locale: request.locale,
         signal: controller.signal,
       })
+      if (request.signal?.aborted) throw abortError()
+      // A mock or custom provider can ignore AbortSignal, including the timeout.
+      if (timedOut) throw abortError()
+      return snapshot
     } catch (error) {
       if (request.signal?.aborted) throw abortError()
       if (timedOut) {
@@ -310,6 +315,7 @@ export function createWeatherResilienceRuntime(
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const snapshot = await withTimeout(request, provider)
+        if (request.signal?.aborted) throw abortError()
         if (inspection.identity) deps.writeCache(inspection.identity, snapshot, deps.now())
         return {
           snapshot,
@@ -321,6 +327,7 @@ export function createWeatherResilienceRuntime(
           retryAvailableAt: null,
         }
       } catch (error) {
+        if (request.signal?.aborted) throw abortError()
         const decision = classifyWeatherFailure(error, provider)
         lastDecision = decision
         if (decision.category === 'rate-limited') {
@@ -366,6 +373,7 @@ export function createWeatherResilienceRuntime(
   }
 
   function load(request: WeatherResilienceRequest): Promise<WeatherResilienceResult> {
+    if (request.signal?.aborted) return Promise.reject(abortError())
     const inspection = inspectCache(request)
     if (!inspection.cacheKey) {
       return Promise.reject(new WeatherResilienceError({
@@ -374,13 +382,16 @@ export function createWeatherResilienceRuntime(
       }))
     }
     const existing = inFlight.get(inspection.cacheKey)
-    if (existing) return existing
+    if (existing && !existing.signal?.aborted) return existing.promise
 
     let promise: Promise<WeatherResilienceResult>
     promise = (async (): Promise<WeatherResilienceResult> => {
       try {
-        return await loadProvider(request, request.provider)
+        const result = await loadProvider(request, request.provider)
+        if (request.signal?.aborted) throw abortError()
+        return result
       } catch (error) {
+        if (request.signal?.aborted) throw abortError()
         const failure = error instanceof WeatherResilienceError
           ? error.decision
           : classifyWeatherFailure(error, request.provider)
@@ -405,6 +416,7 @@ export function createWeatherResilienceRuntime(
         if (request.provider === 'xiaomi' && failure.fallbackEligible) {
           try {
             const fallback = await loadProvider({ ...request, forceRefresh: false }, 'openMeteo')
+            if (request.signal?.aborted) throw abortError()
             return {
               ...fallback,
               recoveryState: 'fallback',
@@ -413,15 +425,16 @@ export function createWeatherResilienceRuntime(
               retryAvailableAt,
             }
           } catch {
+            if (request.signal?.aborted) throw abortError()
             // The original Xiaomi failure remains the user-facing diagnostic.
           }
         }
         throw error
       }
     })().finally(() => {
-      if (inFlight.get(inspection.cacheKey!) === promise) inFlight.delete(inspection.cacheKey!)
+      if (inFlight.get(inspection.cacheKey!)?.promise === promise) inFlight.delete(inspection.cacheKey!)
     })
-    inFlight.set(inspection.cacheKey, promise)
+    inFlight.set(inspection.cacheKey, { promise, signal: request.signal })
     return promise
   }
 

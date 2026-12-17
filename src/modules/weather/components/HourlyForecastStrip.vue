@@ -40,7 +40,7 @@ function hasExtraMetrics(item: HourlyForecastItem) {
     </div>
 
     <div
-      class="forecast-scroll mt-4 min-w-0 max-w-full overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface-inset)] p-2 focus-visible:outline-offset-4"
+      class="forecast-scroll mt-4 min-w-0 max-w-full overflow-x-auto border-block border-[var(--color-border-soft)] focus-visible:outline-offset-4"
       :aria-label="t('weather.hourly.scrollLabel')"
       tabindex="0"
     >
@@ -48,7 +48,7 @@ function hasExtraMetrics(item: HourlyForecastItem) {
         <li
           v-for="(item, index) in items"
           :key="item.time"
-          class="w-36 shrink-0 snap-start rounded-[var(--radius-md)] px-4 py-4"
+          class="w-32 shrink-0 snap-start border-e border-[var(--color-border-soft)] px-4 py-4 [&:last-child]:border-e-0"
           :class="
             index === 0
               ? 'bg-[var(--color-accent-wash)]'

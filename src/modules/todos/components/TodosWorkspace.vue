@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
+import { TODOS_STORAGE_KEY } from '@/modules/todos/constants/todos'
 import { storeToRefs } from 'pinia'
 import BaseError from '@/components/base/BaseError.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -27,9 +28,37 @@ const {
   upcomingTasks,
   sortedCountdowns,
   persistenceError,
+  writesBlocked,
   localToday,
 } = storeToRefs(todosStore)
 const { initializeTodos, retryPersistence, setFilter } = todosStore
+
+const recoveryUnavailable = shallowRef(false)
+
+function saveOriginalPlanningData() {
+  recoveryUnavailable.value = false
+  try {
+    const raw = window.localStorage.getItem(TODOS_STORAGE_KEY)
+    if (raw === null) {
+      recoveryUnavailable.value = true
+      return
+    }
+
+    const url = URL.createObjectURL(new Blob([raw], { type: 'text/plain;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'lifeboard-planning-recovery.txt'
+    document.body.append(link)
+    try {
+      link.click()
+    } finally {
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+  } catch {
+    recoveryUnavailable.value = true
+  }
+}
 
 type MetricValueKind = 'numeric' | 'semantic'
 
@@ -208,11 +237,21 @@ onMounted(() => {
 
     <BaseError
       v-if="persistenceError"
-      :action-label="t('todos.error.persistenceRetry')"
       :message="localizeTodosError(persistenceError, t) ?? ''"
       :title="t('todos.error.persistenceTitle')"
-      @action="retryPersistence"
-    />
+    >
+      <template #actions>
+        <BaseButton size="sm" variant="secondary" @click="recoveryUnavailable = false; retryPersistence()">
+          {{ t(writesBlocked ? 'todos.error.recoveryRetry' : 'todos.error.persistenceRetry') }}
+        </BaseButton>
+        <BaseButton v-if="writesBlocked" size="sm" variant="secondary" @click="saveOriginalPlanningData">
+          {{ t('todos.error.recoveryDownload') }}
+        </BaseButton>
+        <p v-if="recoveryUnavailable" class="text-caption" role="status">
+          {{ t('todos.error.recoveryUnavailable') }}
+        </p>
+      </template>
+    </BaseError>
 
     <div class="todos-workspace__grid">
       <section class="todos-workspace__main" aria-labelledby="task-list-title">

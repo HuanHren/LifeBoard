@@ -36,8 +36,11 @@ const statusText = computed(() => {
 <template>
   <section class="home-today-header" aria-labelledby="home-title">
     <div class="min-w-0">
-      <p class="text-caption font-semibold text-[var(--color-accent-text)]">
-        {{ t('home.today.eyebrow') }}
+
+      <p class="home-today-header__date text-caption text-[var(--color-text-tertiary)]">
+        <time :datetime="localToday">
+          {{ formatDate(todayDate, { weekday: 'long', month: 'long', day: 'numeric' }) }}
+        </time>
       </p>
       <h1
         id="home-title"
@@ -50,17 +53,7 @@ const statusText = computed(() => {
       >
         {{ statusText }}
       </p>
-      <p class="home-today-header__date mt-2 text-caption text-[var(--color-text-tertiary)]">
-        <time :datetime="localToday">
-          {{
-            formatDate(todayDate, {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-            })
-          }}
-        </time>
-      </p>
+
     </div>
 
     <div class="home-today-header__actions" :aria-label="t('home.today.primaryActionsLabel')">
@@ -91,6 +84,22 @@ const statusText = computed(() => {
   padding-block: 0.25rem 0.5rem;
 }
 
+.home-today-header__title {
+  margin-top: var(--space-2);
+  color: var(--color-text-primary);
+  font-family: var(--font-editorial);
+  font-size: var(--font-size-greeting);
+  line-height: var(--line-height-display);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: -0.045em;
+}
+
+.home-today-header__date {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-milestone);
+}
+
 .home-today-header__actions {
   display: flex;
   flex-wrap: wrap;
@@ -105,11 +114,6 @@ const statusText = computed(() => {
     padding-block: 0;
   }
 
-  .home-today-header__title {
-    margin-top: 0.35rem;
-    font-size: 1.7rem;
-    line-height: 1.08;
-  }
 
   .home-today-header__summary {
     margin-top: 0.55rem;
@@ -121,13 +125,29 @@ const statusText = computed(() => {
     margin-top: 0.4rem;
   }
 
-  .home-today-header__actions {
+  .home-today-header__title {
+  margin-top: var(--space-2);
+  color: var(--color-text-primary);
+  font-family: var(--font-editorial);
+  font-size: var(--font-size-greeting);
+  line-height: var(--line-height-display);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: -0.045em;
+}
+
+.home-today-header__date {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-milestone);
+}
+
+.home-today-header__actions {
     justify-content: flex-start;
     gap: 0.4rem;
   }
 
   .home-today-header__actions a {
-    min-height: 2.35rem;
+    min-height: 2.75rem;
     padding-inline: 0.75rem;
     font-size: 0.8125rem;
   }

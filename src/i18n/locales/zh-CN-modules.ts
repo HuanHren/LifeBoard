@@ -1,4 +1,4 @@
-﻿import type { ModuleTranslationKey } from '@/i18n/moduleKeys'
+import type { ModuleTranslationKey } from '@/i18n/moduleKeys'
 
 export const zhCNModules = {
   'home.accessibility.todayWorkspace': '今日工作台',
@@ -798,6 +798,11 @@ export const zhCNModules = {
   'todos.error.targetDateInvalid': '请选择有效的目标日期。',
   'todos.error.persistenceTitle': '无法保存计划数据',
   'todos.error.persistenceRetry': '重试保存',
+  'todos.error.taskCapacity': '任务已达到 {count} 条。永久删除一条任务后再新增。',
+  'todos.error.countdownCapacity': '倒计时已达到 {count} 条。请先删除一条倒计时。',
+  'todos.error.recoveryRetry': '重新读取已保存的数据',
+  'todos.error.recoveryDownload': '保存原始数据副本',
+  'todos.error.recoveryUnavailable': '此浏览器现在无法读取原始数据。',
   'todos.error.storageUnavailable': '本地存储不可用，无法在此浏览器中保存计划数据。',
   'todos.error.invalidJson': '已保存的计划数据包含无效 JSON。为便于恢复，数据保持不变。',
   'todos.error.invalidFormat': '已保存的计划数据格式不受支持，数据保持不变。',
@@ -1010,6 +1015,7 @@ export const zhCNModules = {
   'bookmarks.empty.pinnedDescription': '将最常打开的资料置顶，或清除此视图回到全部已保存链接。',
   'bookmarks.error.persistenceTitle': '无法保存书签数据',
   'bookmarks.error.persistenceRetry': '重试保存',
+  'bookmarks.error.capacity': '书签已达到 {count} 条。请先删除一条书签。',
   'bookmarks.error.titleRequired': '请输入书签标题。',
   'bookmarks.error.titleTooLong': '标题不能超过 {count} 个字符。',
   'bookmarks.error.urlRequired': '请输入 URL。',

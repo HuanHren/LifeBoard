@@ -62,7 +62,7 @@ function sourceCountLabel(day: CalendarMonthDay) {
   ].join(', ')
 }
 
-function dayAccessibleName(day: CalendarMonthDay) {
+function dayAccessibleDescription(day: CalendarMonthDay) {
   const labels = [
     formatDate(localDateToDisplayDate(day.date), {
       weekday: 'long',
@@ -145,8 +145,7 @@ watch(
           }"
           type="button"
           :aria-current="day.isToday ? 'date' : undefined"
-          :aria-label="dayAccessibleName(day)"
-          :aria-selected="day.date === selectedDate"
+          :aria-describedby="`calendar-day-description-${day.date}`"
           :data-calendar-date="day.date"
           :tabindex="day.date === focusedDate ? 0 : -1"
           @click="selectDate(day.date)"
@@ -163,6 +162,9 @@ watch(
             <span class="calendar-grid__count">{{ day.itemCount }}</span>
           </span>
         </button>
+        <span :id="`calendar-day-description-${day.date}`" class="sr-only">
+          {{ dayAccessibleDescription(day) }}
+        </span>
       </div>
     </div>
   </div>
@@ -227,7 +229,7 @@ watch(
 }
 
 .calendar-grid__day.is-outside {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   background: color-mix(in srgb, var(--color-surface-muted) 74%, var(--color-surface-raised));
 }
 

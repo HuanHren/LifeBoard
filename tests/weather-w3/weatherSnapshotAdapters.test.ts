@@ -82,12 +82,12 @@ describe('Weather W3 provider-neutral compatibility adapters', () => {
     expect(location.providerLocationIds?.xiaomi).toBe('opaque-location')
   })
 
-  it('keeps the runtime Xiaomi ID in existing location storage but strips it from portable v1', () => {
+  it('preserves the runtime Xiaomi ID in the portable Weather v2 mapping', () => {
     const location = providerLocationToWeatherLocation(createXiaomiProviderSnapshot().location)
     const mapped = mapPortableWeatherLocation(location)
     expect(mapped.ok).toBe(true)
     if (!mapped.ok) return
-    expect(mapped.data).not.toHaveProperty('providerLocationIds')
+    expect(mapped.data.providerLocationIds).toEqual({ xiaomi: 'opaque-location' })
     expect(mapped.data.id).toBe('xiaomi:opaque-location')
   })
 

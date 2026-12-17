@@ -1,8 +1,9 @@
+import { storageKeys } from '@/shared/persistence/storageKeys'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { shallowRef, watch } from 'vue'
 import type { AppLocale } from '@/i18n/types'
 
-export const LANGUAGE_STORAGE_KEY = 'lifeboard.language'
+export const LANGUAGE_STORAGE_KEY = storageKeys.language
 
 export function resolveDefaultLanguage(): AppLocale {
   if (typeof navigator === 'undefined') return 'en-US'

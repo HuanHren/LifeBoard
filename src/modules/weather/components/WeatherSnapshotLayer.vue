@@ -172,13 +172,13 @@ const effectiveLighting = computed(
 
     <div class="weather-snapshot-layer__content relative z-10">
       <div class="weather-snapshot-layer__item">
-        <div class="min-w-0 pr-24 sm:pr-40">
+        <div class="min-w-0 pr-14 sm:pr-28">
           <p class="text-caption text-[var(--weather-hero-muted)]">
             {{ t('weather.hero.locationLabel') }}
           </p>
           <h2
             :id="active ? 'weather-hero-title' : undefined"
-            class="mt-1 max-w-[18rem] truncate text-xl font-semibold text-[var(--weather-hero-text)] sm:max-w-none sm:text-2xl"
+            class="mt-1 text-wrap-balance [overflow-wrap:anywhere] text-xl font-semibold text-[var(--weather-hero-text)] sm:max-w-none sm:text-2xl"
             :title="fullLocationName"
           >
             {{ locationName }}
@@ -294,7 +294,35 @@ const effectiveLighting = computed(
 }
 
 .weather-snapshot-layer__content {
-  padding: 1.25rem;
+  --weather-reading: var(--color-surface-raised);
+  min-height: inherit;
+  padding: var(--panel-padding);
+  max-inline-size: 43rem;
+  background: linear-gradient(90deg, var(--weather-reading) 0 60%, transparent);
+}
+
+.weather-snapshot-layer:is(
+  [data-atmosphere='clear-night'],
+  [data-atmosphere='partly-cloudy-night'],
+  [data-atmosphere='rain-day'],
+  [data-atmosphere='rain-night'],
+  [data-atmosphere='thunderstorm']
+) .weather-snapshot-layer__content {
+  --weather-reading: oklch(0.19 0.026 155);
+}
+
+.weather-snapshot-layer:is([data-atmosphere='overcast'], [data-atmosphere='fog-haze'], [data-atmosphere='snow']) .weather-snapshot-layer__content {
+  --weather-reading: oklch(0.962 0.012 86);
+}
+
+@media (max-width: 43rem) {
+  .weather-snapshot-layer__content {
+    background: linear-gradient(90deg, var(--weather-reading) 0 70%, color-mix(in oklch, var(--weather-reading) 68%, transparent));
+  }
+}
+
+@media (forced-colors: active) {
+  .weather-snapshot-layer__content { background: Canvas; }
 }
 
 .weather-snapshot-layer__item {

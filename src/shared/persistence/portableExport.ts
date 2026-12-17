@@ -30,8 +30,8 @@ import type {
   PortableBackupV1,
   PortableBookmarksPayloadV1,
   PortableTodosPayloadV1,
-  PortableWeatherLocationV1,
-  PortableWeatherPayloadV1,
+  PortableWeatherLocationV2,
+  PortableWeatherPayloadV2,
   ThemeMode,
 } from './types'
 
@@ -51,7 +51,7 @@ export interface BuildPortableBackupV1Options {
 export interface PortableExportSource {
   readonly themeMode: ThemeMode
   readonly language: LifeBoardLocale
-  readonly weather: PortableWeatherPayloadV1
+  readonly weather: PortableWeatherPayloadV2
   readonly todos: PortableTodosPayloadV1
   readonly bookmarks: PortableBookmarksPayloadV1
 }
@@ -187,7 +187,7 @@ export const readPortableExportSource = (
     }
   }
 
-  let selectedLocation: PortableWeatherLocationV1 | null = null
+  let selectedLocation: PortableWeatherLocationV2 | null = null
   const rawLocation = stored.data.get('weather-location')
   if (rawLocation !== null && rawLocation !== undefined) {
     const parsed = parseStorageJson(rawLocation, 'weather-location')
@@ -197,7 +197,7 @@ export const readPortableExportSource = (
     selectedLocation = mapped.data
   }
 
-  let favoriteCities: PortableWeatherPayloadV1['favoriteCities'] = Object.freeze([])
+  let favoriteCities: PortableWeatherPayloadV2['favoriteCities'] = Object.freeze([])
   const rawFavorites = stored.data.get('weather-favorite-cities')
   if (rawFavorites !== null && rawFavorites !== undefined) {
     const parsed = parseStorageJson(rawFavorites, 'weather-favorite-cities')

@@ -1,5 +1,6 @@
 import {
   MAX_PORTABLE_BACKUP_BYTES,
+  MAX_PORTABLE_BACKUP_MIB,
   PORTABLE_BACKUP_FILENAME_PREFIX,
   PORTABLE_BACKUP_MIME_TYPE,
 } from './constants'
@@ -57,7 +58,7 @@ export const createPortableBackupDownload = (
           'PORTABLE_BACKUP_TOO_LARGE',
           'file',
           null,
-          'Portable backup exceeds the 1 MiB export limit.',
+          `Portable backup exceeds the ${MAX_PORTABLE_BACKUP_MIB} MiB export limit.`,
           { details: { byteLength, maximumBytes: MAX_PORTABLE_BACKUP_BYTES } },
         ),
       }

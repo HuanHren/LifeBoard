@@ -1,3 +1,4 @@
+import { durableLimits } from './durableLimits'
 import {
   BOOKMARKS_PORTABLE_SCHEMA_VERSION,
   LIFEBOARD_BACKUP_FORMAT,
@@ -22,9 +23,9 @@ import type {
   PortableTodosPayloadV1,
   PortableWeatherFavoriteCityV1,
   PortableWeatherLocationKindV1,
-  PortableWeatherLocationSourceV1,
-  PortableWeatherLocationV1,
-  PortableWeatherPayloadV1,
+  PortableWeatherLocationSourceV2,
+  PortableWeatherLocationV2,
+  PortableWeatherPayloadV2,
   ThemeMode,
 } from './types'
 
@@ -60,10 +61,7 @@ const BOOKMARK_NOTE_MAX_LENGTH = 280
 const BOOKMARK_URL_MAX_LENGTH = 2_048
 const RECORD_ID_MAX_LENGTH = 128
 const WEATHER_TEXT_MAX_LENGTH = 512
-const MAX_TASKS = 10_000
-const MAX_COUNTDOWNS = 2_000
-const MAX_BOOKMARKS = 10_000
-const MAX_FAVORITE_CITIES = 500
+const { tasks: MAX_TASKS, countdowns: MAX_COUNTDOWNS, bookmarks: MAX_BOOKMARKS, favoriteCities: MAX_FAVORITE_CITIES } = durableLimits
 
 const weatherLocationKinds = new Set<PortableWeatherLocationKindV1>([
   'Capital city',
@@ -74,10 +72,11 @@ const weatherLocationKinds = new Set<PortableWeatherLocationKindV1>([
   'Location',
 ])
 
-const weatherLocationSources = new Set<PortableWeatherLocationSourceV1>([
+const weatherLocationSources = new Set<PortableWeatherLocationSourceV2>([
   'openMeteo',
   'amap',
   'amap-geolocation',
+  'xiaomi',
 ])
 
 export const createPortableExportError = (
@@ -189,7 +188,7 @@ const weatherLocationRequiredKeys = [
   'elevation',
   'timezone',
 ] as const
-const weatherLocationOptionalKeys = ['displayLabel', 'source'] as const
+const weatherLocationOptionalKeys = ['displayLabel', 'source', 'providerLocationIds'] as const
 const weatherLocationAllowedKeys = [
   ...weatherLocationRequiredKeys,
   ...weatherLocationOptionalKeys,
@@ -199,7 +198,8 @@ export const mapPortableWeatherLocation = (
   value: unknown,
   path = '/data/weather/payload/selectedLocation',
   strictKeys = false,
-): PortableExportResult<PortableWeatherLocationV1> => {
+  version: 1 | 2 = WEATHER_PORTABLE_SCHEMA_VERSION,
+): PortableExportResult<PortableWeatherLocationV2> => {
   if (
     !isSafeObject(value) ||
     !hasSafeTree(value) ||
@@ -218,7 +218,27 @@ export const mapPortableWeatherLocation = (
   const validSource =
     !hasOwn(value, 'source') ||
     (typeof value.source === 'string' &&
-      weatherLocationSources.has(value.source as PortableWeatherLocationSourceV1))
+      weatherLocationSources.has(value.source as PortableWeatherLocationSourceV2) &&
+      (version === 2 || value.source !== 'xiaomi'))
+  let providerLocationIds: PortableWeatherLocationV2['providerLocationIds']
+  if (hasOwn(value, 'providerLocationIds')) {
+    const ids = value.providerLocationIds
+    if (version === 1 || !isSafeObject(ids) || !hasAllowedKeys(ids, ['xiaomi', 'openMeteo'])) {
+      return invalid('weather', path, 'Saved Weather provider location identifiers have an invalid format.')
+    }
+    const xiaomi = ids.xiaomi
+    const openMeteo = ids.openMeteo
+    if (
+      (hasOwn(ids, 'xiaomi') && !isBoundedString(xiaomi, WEATHER_TEXT_MAX_LENGTH)) ||
+      (hasOwn(ids, 'openMeteo') && !isBoundedString(openMeteo, WEATHER_TEXT_MAX_LENGTH))
+    ) {
+      return invalid('weather', path, 'Saved Weather provider location identifiers have invalid values.')
+    }
+    providerLocationIds = Object.freeze({
+      ...(typeof xiaomi === 'string' ? { xiaomi } : {}),
+      ...(typeof openMeteo === 'string' ? { openMeteo } : {}),
+    })
+  }
 
   if (
     !validId ||
@@ -255,8 +275,9 @@ export const mapPortableWeatherLocation = (
     timezone: value.timezone,
     ...(hasOwn(value, 'displayLabel') ? { displayLabel: value.displayLabel as string } : {}),
     ...(hasOwn(value, 'source')
-      ? { source: value.source as PortableWeatherLocationSourceV1 }
+      ? { source: value.source as PortableWeatherLocationSourceV2 }
       : {}),
+    ...(providerLocationIds ? { providerLocationIds } : {}),
   })
 
   return success(location)
@@ -574,7 +595,8 @@ export const mapPortableBookmarksEnvelope = (
 
 const validateStrictWeatherPayload = (
   value: unknown,
-): PortableExportResult<PortableWeatherPayloadV1> => {
+  version: 1 | 2,
+): PortableExportResult<PortableWeatherPayloadV2> => {
   if (
     !isSafeObject(value) ||
     !hasExactKeys(value, ['selectedLocation', 'favoriteCities']) ||
@@ -583,9 +605,9 @@ const validateStrictWeatherPayload = (
     return invalid('weather', '/data/weather/payload', 'Portable Weather payload is incomplete.')
   }
 
-  let selectedLocation: PortableWeatherLocationV1 | null = null
+  let selectedLocation: PortableWeatherLocationV2 | null = null
   if (value.selectedLocation !== null) {
-    const location = mapPortableWeatherLocation(value.selectedLocation, '/data/weather/payload/selectedLocation', true)
+    const location = mapPortableWeatherLocation(value.selectedLocation, '/data/weather/payload/selectedLocation', true, version)
     if (!location.ok) return location
     selectedLocation = location.data
   }
@@ -696,9 +718,12 @@ export const validatePortableBackupV1 = (
     return invalid('settings', '/data/settings/payload', 'Portable Settings payload is invalid.')
   }
 
-  const weather = readModulePayload(value.data.weather, WEATHER_PORTABLE_SCHEMA_VERSION, 'weather', '/data/weather')
+  const weatherVersion = isSafeObject(value.data.weather) && value.data.weather.schemaVersion === 1
+    ? 1
+    : WEATHER_PORTABLE_SCHEMA_VERSION
+  const weather = readModulePayload(value.data.weather, weatherVersion, 'weather', '/data/weather')
   if (!weather.ok) return weather
-  const validatedWeather = validateStrictWeatherPayload(weather.data)
+  const validatedWeather = validateStrictWeatherPayload(weather.data, weatherVersion)
   if (!validatedWeather.ok) return validatedWeather
 
   const todos = readModulePayload(value.data.todos, TODOS_PORTABLE_SCHEMA_VERSION, 'todos', '/data/todos')
@@ -711,5 +736,14 @@ export const validatePortableBackupV1 = (
   const validatedBookmarks = validateStrictBookmarksPayload(bookmarks.data)
   if (!validatedBookmarks.ok) return validatedBookmarks
 
-  return success(value as unknown as PortableBackupV1)
+  const canonical = value as unknown as PortableBackupV1
+  if (weatherVersion === WEATHER_PORTABLE_SCHEMA_VERSION) return success(canonical)
+
+  return success(Object.freeze({
+    ...canonical,
+    data: Object.freeze({
+      ...canonical.data,
+      weather: Object.freeze({ schemaVersion: WEATHER_PORTABLE_SCHEMA_VERSION, payload: validatedWeather.data }),
+    }),
+  }))
 }

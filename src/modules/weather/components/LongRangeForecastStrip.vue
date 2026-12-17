@@ -33,7 +33,7 @@ const stripWidth = computed(() =>
     </div>
 
     <div
-      class="forecast-scroll mt-4 overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface-inset)] p-2 focus-visible:outline focus-visible:outline-[var(--focus-ring-width)] focus-visible:outline-offset-[var(--focus-ring-offset)] focus-visible:outline-[var(--color-focus)]"
+      class="forecast-scroll mt-4 min-w-0 max-w-full overflow-x-auto border-block border-[var(--color-border-soft)] py-2 focus-visible:outline focus-visible:outline-[var(--focus-ring-width)] focus-visible:outline-offset-[var(--focus-ring-offset)] focus-visible:outline-[var(--color-focus)]"
       :aria-label="t('weather.longRange.scrollLabel')"
       tabindex="0"
     >

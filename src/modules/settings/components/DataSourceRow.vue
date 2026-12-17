@@ -75,7 +75,7 @@ defineProps<Props>()
         v-if="officialLink?.href"
         class="interactive-surface rounded-[var(--radius-sm)] font-medium text-[var(--color-accent-text)] underline decoration-[var(--color-border)] underline-offset-4 hover:decoration-[var(--color-accent)]"
         :href="officialLink.href"
-        :aria-label="officialLink.ariaLabel"
+        :aria-label="officialLink.ariaLabel ? officialLink.label + '. ' + officialLink.ariaLabel : undefined"
         rel="noreferrer"
         target="_blank"
       >
@@ -85,7 +85,7 @@ defineProps<Props>()
         v-if="licenceLink?.href"
         class="interactive-surface rounded-[var(--radius-sm)] font-medium text-[var(--color-accent-text)] underline decoration-[var(--color-border)] underline-offset-4 hover:decoration-[var(--color-accent)]"
         :href="licenceLink.href"
-        :aria-label="licenceLink.ariaLabel"
+        :aria-label="licenceLink.ariaLabel ? licenceLink.label + '. ' + licenceLink.ariaLabel : undefined"
         rel="noreferrer"
         target="_blank"
       >
@@ -109,7 +109,7 @@ defineProps<Props>()
         v-else-if="secondaryLink?.href"
         class="interactive-surface rounded-[var(--radius-sm)] font-medium text-[var(--color-accent-text)] underline decoration-[var(--color-border)] underline-offset-4 hover:decoration-[var(--color-accent)]"
         :href="secondaryLink.href"
-        :aria-label="secondaryLink.ariaLabel"
+        :aria-label="secondaryLink.ariaLabel ? secondaryLink.label + '. ' + secondaryLink.ariaLabel : undefined"
         rel="noreferrer"
         target="_blank"
       >

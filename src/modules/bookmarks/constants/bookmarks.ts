@@ -1,4 +1,5 @@
-export const BOOKMARKS_STORAGE_KEY = 'lifeboard.bookmarks'
+import { storageKeys } from '@/shared/persistence/storageKeys'
+export const BOOKMARKS_STORAGE_KEY = storageKeys.bookmarks
 export const BOOKMARKS_STORAGE_VERSION = 1
 
 export const BOOKMARK_TITLE_MAX_LENGTH = 120

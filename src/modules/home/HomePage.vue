@@ -2,8 +2,6 @@
 import { computed, onMounted } from 'vue'
 import PageLayout from '@/components/base/PageLayout.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
-import BaseSurface from '@/components/base/BaseSurface.vue'
-import StatCard from '@/components/base/StatCard.vue'
 import type { BaseIconName } from '@/components/base/BaseIcon.vue'
 import HomeNextUp from '@/modules/home/HomeNextUp.vue'
 import HomeQuickAccess from '@/modules/home/HomeQuickAccess.vue'
@@ -77,7 +75,7 @@ onMounted(() => {
 
 <template>
   <PageLayout variant="wide" gap="md">
-    <BaseSurface as="section" class="workspace-hero" aria-labelledby="home-title" padding="lg" variant="raised">
+    <div class="workspace-hero">
       <HomeTodayHeader
         :local-today="dashboard.localToday.value"
         :next-countdown="nextCountdown"
@@ -85,22 +83,12 @@ onMounted(() => {
       />
 
       <dl class="workspace-hero__rail" :aria-label="t('home.workspace.railLabel')">
-        <StatCard
-          v-for="item in statusRailItems"
-          :key="item.key"
-          :label="item.label"
-          :tone="item.featured ? 'accent' : 'default'"
-          :value="item.value"
-          :value-kind="item.key === 'today' && totalTodayTasks > 0 ? 'numeric' : 'semantic'"
-          as="div"
-          class="workspace-metric"
-        >
-          <template #media>
-            <BaseIcon :name="item.icon" size="sm" />
-          </template>
-        </StatCard>
+        <div v-for="item in statusRailItems" :key="item.key" class="workspace-metric" :data-featured="item.featured">
+          <dt><BaseIcon :name="item.icon" size="sm" /> {{ item.label }}</dt>
+          <dd>{{ item.value }}</dd>
+        </div>
       </dl>
-    </BaseSurface>
+    </div>
 
     <div class="home-workspace-grid">
       <div class="home-workspace-grid__main" :aria-label="t('home.accessibility.todayWorkspace')">
@@ -140,71 +128,51 @@ onMounted(() => {
 <style scoped>
 .workspace-hero {
   display: grid;
-  gap: 1rem;
-  background:
-    radial-gradient(circle at top left, color-mix(in oklch, var(--color-accent-wash) 72%, transparent), transparent 34rem),
-    linear-gradient(135deg, var(--color-surface-elevated), var(--color-surface-raised));
+  gap: var(--space-6);
+  padding: var(--space-editorial) 0 var(--space-4);
 }
 
 .workspace-hero__rail {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.75rem;
   margin: 0;
-  padding: 0;
+  border-block: 1px solid var(--color-border-soft);
 }
 
 .workspace-metric {
-  min-height: 4.25rem;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 1px solid var(--color-border-soft);
 }
+
+.workspace-metric:first-child { border-inline-start: 0; }
+.workspace-metric dt { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--font-size-caption); }
+.workspace-metric dd { margin: var(--space-1) 0 0; color: var(--color-text-primary); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.workspace-metric[data-featured="true"] dd { color: var(--color-accent-text); }
 
 .home-workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.82fr) minmax(21rem, 1fr);
-  gap: clamp(1rem, 2vw, 1.5rem);
+  grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr);
+  gap: var(--space-editorial);
   align-items: start;
 }
 
 .home-workspace-grid__main,
 .home-workspace-grid__side {
   display: grid;
-  gap: 1.25rem;
+  min-width: 0;
+  gap: var(--section-gap);
 }
 
-@media (max-width: 1180px) {
-  .home-workspace-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .workspace-hero__rail {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .home-workspace-grid__side {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 58rem) {
+  .home-workspace-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 767px) {
-  .home-workspace-grid,
-  .home-workspace-grid__side {
-    grid-template-columns: 1fr;
-    gap: 0.875rem;
-  }
-
-  .workspace-hero__rail {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-
-  .workspace-hero {
-    border-radius: var(--radius-md);
-    margin-inline: calc(var(--page-inline) * -0.25);
-    gap: 0.75rem;
-  }
-
-  .workspace-metric {
-    min-height: 3.45rem;
-  }
+@media (max-width: 38rem) {
+  .workspace-hero { gap: var(--space-4); }
+  .workspace-hero__rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-metric:nth-child(3) { border-inline-start: 0; }
+  .workspace-metric:nth-child(n + 3) { border-top: 1px solid var(--color-border-soft); }
+  .workspace-metric:nth-child(odd) { padding-inline-start: 0; }
 }
 </style>

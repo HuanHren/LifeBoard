@@ -89,6 +89,12 @@ function closeSearchResults() {
   clearSearchResults()
 }
 
+async function dismissResultsFromKeyboard() {
+  closeSearchResults()
+  await nextTick()
+  searchSection.value?.querySelector<HTMLInputElement>('#weather-city-search')?.focus()
+}
+
 function handleSearchSubmit(query: string) {
   clearSearchDebounce()
   void searchCities(query, locale.value)
@@ -369,7 +375,7 @@ watch(locale, setLocale, { immediate: true })
           ref="searchResultsComponent"
           :query="searchQuery"
           :results="searchResults"
-          @close="closeSearchResults"
+          @close="dismissResultsFromKeyboard"
           @select="handleSelectLocation"
         />
       </div>

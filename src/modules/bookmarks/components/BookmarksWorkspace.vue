@@ -96,7 +96,7 @@ onMounted(() => {
 
 <template>
   <div class="bookmarks-workspace">
-    <BaseSurface as="section" class="bookmarks-hero" aria-labelledby="bookmarks-title" padding="lg" variant="raised">
+    <BaseSurface as="section" class="bookmarks-hero" aria-labelledby="bookmarks-title" padding="none" variant="plain">
       <div class="bookmarks-hero__copy">
         <p class="bookmarks-hero__eyebrow">{{ t('bookmarks.hero.eyebrow') }}</p>
         <h1 id="bookmarks-title" class="bookmarks-hero__title">
@@ -224,6 +224,12 @@ onMounted(() => {
 }
 
 .bookmarks-hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
   display: grid;
   gap: var(--space-5);
   background: var(--color-surface-raised);
@@ -241,6 +247,8 @@ onMounted(() => {
 }
 
 .bookmarks-hero__title {
+  font-family: var(--font-editorial);
+  letter-spacing: -0.025em;
   margin-top: var(--space-2);
   color: var(--color-text-primary);
   font-size: var(--font-size-page-title);
@@ -292,6 +300,12 @@ onMounted(() => {
 
 @media (min-width: 64rem) {
   .bookmarks-hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
     grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 0.65fr);
     align-items: end;
   }
@@ -317,10 +331,18 @@ onMounted(() => {
   }
 
   .bookmarks-hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
     gap: var(--space-4);
   }
 
   .bookmarks-hero__title {
+  font-family: var(--font-editorial);
+  letter-spacing: -0.025em;
     margin-top: var(--space-1);
   }
 

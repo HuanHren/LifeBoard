@@ -1,14 +1,18 @@
+import { storageKeys } from './storageKeys'
 import type { PersistenceModuleId } from './types'
 
 export const LIFEBOARD_BACKUP_FORMAT = 'lifeboard-backup' as const
 export const LIFEBOARD_BACKUP_SCHEMA_VERSION = 1 as const
 
 export const SETTINGS_PORTABLE_SCHEMA_VERSION = 1 as const
-export const WEATHER_PORTABLE_SCHEMA_VERSION = 1 as const
+export const WEATHER_PORTABLE_SCHEMA_VERSION = 2 as const
 export const TODOS_PORTABLE_SCHEMA_VERSION = 1 as const
 export const BOOKMARKS_PORTABLE_SCHEMA_VERSION = 1 as const
 
-export const MAX_PORTABLE_BACKUP_BYTES = 1_048_576
+// Larger than conventional browser storage limits after UTF-8 and JSON expansion.
+// Keep both directions bounded and use literal MiB rather than decimal MB.
+export const MAX_PORTABLE_BACKUP_MIB = 16
+export const MAX_PORTABLE_BACKUP_BYTES = MAX_PORTABLE_BACKUP_MIB * 1_048_576
 export const PORTABLE_BACKUP_MIME_TYPE = 'application/json;charset=utf-8' as const
 export const PORTABLE_BACKUP_FILENAME_PREFIX = 'lifeboard-backup-v1' as const
 
@@ -27,19 +31,7 @@ export const SUPPORTED_LEGACY_BACKUP_VERSIONS = Object.freeze([
   LEGACY_BACKUP_ROOT_VERSION_2,
 ] as const)
 
-export const PRODUCT_STORAGE_KEYS = Object.freeze([
-  'lifeboard-theme',
-  'lifeboard.language',
-  'lifeboard-weather-location',
-  'lifeboard.weather.forecastCache.v1',
-  'lifeboard-weather-favorite-cities',
-  'lifeboard.weather.provider',
-  'lifeboard.weather.caiyunToken',
-  'lifeboard.weather.amapKey',
-  'lifeboard.weather.autoLocationOnHome',
-  'lifeboard.todos',
-  'lifeboard.bookmarks',
-] as const)
+export const PRODUCT_STORAGE_KEYS = Object.freeze(Object.values(storageKeys))
 
 export const DEVELOPMENT_ONLY_STORAGE_KEYS = Object.freeze([
   '__lifeboard_weather_runtime_debug',

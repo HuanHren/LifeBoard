@@ -108,6 +108,12 @@ export interface PortableWeatherLocationV1 {
   readonly source?: PortableWeatherLocationSourceV1
 }
 
+export type PortableWeatherLocationSourceV2 = PortableWeatherLocationSourceV1 | 'xiaomi'
+export interface PortableWeatherLocationV2 extends Omit<PortableWeatherLocationV1, 'source'> {
+  readonly source?: PortableWeatherLocationSourceV2
+  readonly providerLocationIds?: Readonly<Partial<Record<'xiaomi' | 'openMeteo', string>>>
+}
+
 export interface PortableWeatherFavoriteCityV1 {
   readonly id: string
   readonly name: string
@@ -123,6 +129,10 @@ export interface PortableWeatherFavoriteCityV1 {
 export interface PortableWeatherPayloadV1 {
   readonly selectedLocation: PortableWeatherLocationV1 | null
   readonly favoriteCities: readonly PortableWeatherFavoriteCityV1[]
+}
+
+export interface PortableWeatherPayloadV2 extends Omit<PortableWeatherPayloadV1, 'selectedLocation'> {
+  readonly selectedLocation: PortableWeatherLocationV2 | null
 }
 
 export interface PortableTaskV1 {
@@ -171,7 +181,7 @@ export interface PortableModuleEnvelope<TPayload, TVersion extends number = numb
 
 export interface PortableBackupData {
   readonly settings: PortableModuleEnvelope<PortableSettingsPayloadV1, 1>
-  readonly weather: PortableModuleEnvelope<PortableWeatherPayloadV1, 1>
+  readonly weather: PortableModuleEnvelope<PortableWeatherPayloadV2, 2>
   readonly todos: PortableModuleEnvelope<PortableTodosPayloadV1, 1>
   readonly bookmarks: PortableModuleEnvelope<PortableBookmarksPayloadV1, 1>
 }

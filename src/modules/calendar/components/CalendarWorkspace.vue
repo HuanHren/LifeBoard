@@ -77,7 +77,7 @@ onMounted(initializeTodos)
 
 <template>
   <div class="calendar-workspace">
-    <BaseSurface as="header" class="calendar-workspace__hero" padding="lg" variant="raised">
+    <BaseSurface as="header" class="calendar-workspace__hero" padding="none" variant="plain">
       <p class="calendar-workspace__eyebrow">{{ t('calendar.page.eyebrow') }}</p>
       <h1 class="calendar-workspace__title">{{ t('calendar.page.title') }}</h1>
       <p class="calendar-workspace__description">{{ t('calendar.page.description') }}</p>
@@ -128,6 +128,12 @@ onMounted(initializeTodos)
 }
 
 .calendar-workspace__hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
   overflow: hidden;
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--color-accent-wash) 68%, transparent), transparent 62%),
@@ -142,6 +148,8 @@ onMounted(initializeTodos)
 }
 
 .calendar-workspace__title {
+  font-family: var(--font-editorial);
+  letter-spacing: -0.025em;
   margin-top: var(--space-1);
   color: var(--color-text-primary);
   font-size: clamp(2rem, 4vw, 3.4rem);
@@ -198,6 +206,8 @@ onMounted(initializeTodos)
   }
 
   .calendar-workspace__title {
+  font-family: var(--font-editorial);
+  letter-spacing: -0.025em;
     font-size: 1.8rem;
     line-height: 1.05;
   }

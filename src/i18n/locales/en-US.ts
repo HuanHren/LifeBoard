@@ -299,7 +299,7 @@ export const enUS = {
   'settings.backup.exportAction': 'Export LifeBoard data',
   'settings.backup.importTitle': 'Import backup',
   'settings.backup.importDescription':
-    'Select a LifeBoard JSON backup up to 1MB. The file is read only in this browser.',
+    'Select a LifeBoard JSON backup up to 16 MiB. The file is read only in this browser.',
   'settings.backup.fileAction': 'Choose backup file',
   'settings.backup.reviewAction': 'Review replacement',
   'settings.backup.discardAction': 'Discard file',
@@ -463,6 +463,7 @@ export const enUS = {
   'settings.dialog.factoryResetAcknowledgement':
     'I understand that this permanently resets LifeBoard to its browser defaults.',
   'settings.message.backupDownloaded': 'Backup downloaded to this device.',
+  'settings.message.backupTooLarge': 'This backup exceeds 16 MiB. No file was created; your local data remains unchanged.',
   'settings.message.backupDownloadFailed':
     'The backup could not be created or downloaded.',
   'settings.message.backupImported':
@@ -488,7 +489,7 @@ export const enUS = {
   'settings.error.weatherFavoritesInvalid':
     'Saved favorite weather cities could not be read. They were left unchanged for recovery.',
   'settings.error.backupTooLarge':
-    'This backup is larger than 1MB. Choose a smaller LifeBoard JSON backup.',
+    'This backup is larger than 16 MiB. Choose a smaller LifeBoard JSON backup.',
   'settings.error.fileUnreadable': 'The selected file could not be read.',
   'settings.error.fileInvalidJson':
     'The selected file does not contain valid JSON.',
@@ -511,7 +512,7 @@ export const enUS = {
   'settings.error.backupBookmarksInvalid':
     'The backup contains invalid Bookmarks data.',
   'settings.importError.fileNotSelected': 'Choose a LifeBoard JSON backup first.',
-  'settings.importError.fileTooLarge': 'This backup exceeds 1MB. Choose a smaller JSON backup.',
+  'settings.importError.fileTooLarge': 'This backup exceeds 16 MiB. Choose a smaller JSON backup.',
   'settings.importError.fileTypeUnsupported': 'Choose a file with a .json extension and JSON file type.',
   'settings.importError.fileReadFailed': 'The selected backup could not be read. Choose it again or use another file.',
   'settings.importError.invalidUtf8': 'This backup is not valid UTF-8 text.',

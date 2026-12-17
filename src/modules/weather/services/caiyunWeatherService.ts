@@ -65,6 +65,10 @@ function errorForProxyResponse(response: Response, payload: unknown) {
     return 'Caiyun Weather is selected, but no token is saved. Add one in Settings before loading Caiyun forecasts.'
   }
 
+  if (response.status === 429) {
+    return 'Caiyun Weather is rate limiting requests. Try again after the cooldown.'
+  }
+
   if (errorCode === 'caiyunAuth') {
     return 'Caiyun Weather rejected the request. Check the saved token or switch back to Open-Meteo.'
   }

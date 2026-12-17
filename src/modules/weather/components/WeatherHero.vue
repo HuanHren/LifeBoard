@@ -60,7 +60,7 @@ watch(announcementSerial, () => {
 
 <template>
   <section
-    class="weather-hero relative isolate overflow-hidden rounded-[var(--radius-lg)] border border-[var(--weather-hero-border)] shadow-[var(--shadow-soft)]"
+    class="weather-hero relative isolate overflow-hidden rounded-[var(--radius-lg)] border border-[var(--weather-hero-border)]"
     aria-labelledby="weather-hero-title"
     :data-atmosphere="heroAtmosphere"
     :data-phase="phase"
@@ -139,7 +139,7 @@ watch(announcementSerial, () => {
 
   max-width: 100%;
   min-width: 0;
-  min-height: clamp(16rem, 26vw, 18.75rem);
+  min-height: clamp(17rem, 29vw, 25rem);
   background: var(--color-surface-raised);
   transition:
     border-color var(--motion-base) var(--motion-ease),
@@ -193,12 +193,12 @@ watch(announcementSerial, () => {
 }
 
 .weather-hero[data-phase='crossfading'] .weather-hero__layer--outgoing {
-  animation: weather-hero-outgoing 220ms ease-in both;
+  animation: weather-hero-outgoing var(--motion-standard) var(--motion-ease) both;
   will-change: opacity;
 }
 
 .weather-hero[data-phase='crossfading'] .weather-hero__layer--incoming {
-  animation: weather-hero-incoming 280ms ease-out both;
+  animation: weather-hero-incoming var(--motion-slow) var(--motion-ease) both;
   will-change: opacity;
 }
 

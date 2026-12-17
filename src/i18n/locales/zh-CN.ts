@@ -411,7 +411,7 @@ export const zhCN = {
   'settings.backup.exportAction': '导出 LifeBoard 数据',
   'settings.backup.importTitle': '导入备份',
   'settings.backup.importDescription':
-    '选择不超过 1MB 的 LifeBoard JSON 备份文件。文件只会在此浏览器中读取。',
+    '选择不超过 16 MiB 的 LifeBoard JSON 备份文件。文件只会在此浏览器中读取。',
   'settings.backup.fileAction': '选择备份文件',
   'settings.backup.reviewAction': '检查替换内容',
   'settings.backup.discardAction': '舍弃文件',
@@ -571,6 +571,7 @@ export const zhCN = {
   'settings.dialog.factoryResetAcknowledgement':
     '我了解此操作会永久将 LifeBoard 恢复为浏览器默认状态。',
   'settings.message.backupDownloaded': '备份已下载到此设备。',
+  'settings.message.backupTooLarge': '备份超过 16 MiB，未生成文件，本地数据未更改。',
   'settings.message.backupDownloadFailed': '无法创建或下载备份。',
   'settings.message.backupImported': '备份已导入，当前本地 LifeBoard 数据已被替换。',
   'settings.message.weatherCleared': '天气数据已清除。',
@@ -594,7 +595,7 @@ export const zhCN = {
   'settings.error.weatherFavoritesInvalid':
     '已保存的常用天气城市无法读取。为便于恢复，数据保持不变。',
   'settings.error.backupTooLarge':
-    '此备份超过 1MB。请选择较小的 LifeBoard JSON 备份。',
+    '此备份超过 16 MiB。请选择较小的 LifeBoard JSON 备份。',
   'settings.error.fileUnreadable': '无法读取所选文件。',
   'settings.error.fileInvalidJson': '所选文件不包含有效 JSON。',
   'settings.error.storageOperationRestored':
@@ -610,7 +611,7 @@ export const zhCN = {
   'settings.error.backupTodosInvalid': '备份中的待办数据无效。',
   'settings.error.backupBookmarksInvalid': '备份中的书签数据无效。',
   'settings.importError.fileNotSelected': '请先选择 LifeBoard JSON 备份。',
-  'settings.importError.fileTooLarge': '此备份超过 1MB，请选择较小的 JSON 备份。',
+  'settings.importError.fileTooLarge': '此备份超过 16 MiB，请选择较小的 JSON 备份。',
   'settings.importError.fileTypeUnsupported': '请选择扩展名和文件类型均为 JSON 的文件。',
   'settings.importError.fileReadFailed': '无法读取所选备份，请重新选择或使用其他文件。',
   'settings.importError.invalidUtf8': '此备份不是有效的 UTF-8 文本。',

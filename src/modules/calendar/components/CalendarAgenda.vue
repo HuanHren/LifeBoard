@@ -196,7 +196,7 @@ function sourceLabel(item: AggregatedCalendarItem) {
 
 .calendar-agenda__source.is-countdown {
   background: var(--color-info-soft);
-  color: var(--color-info);
+  color: var(--color-text-primary);
 }
 
 .calendar-agenda__status {
@@ -211,7 +211,7 @@ function sourceLabel(item: AggregatedCalendarItem) {
 }
 
 .calendar-agenda__status.is-completed {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
 }
 
 .calendar-agenda__open {

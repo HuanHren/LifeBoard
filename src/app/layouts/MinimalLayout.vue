@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import BrandMark from '@/components/base/BrandMark.vue'
 import { useI18n } from '@/i18n/useI18n'
 
 const { t } = useI18n()
@@ -15,9 +16,7 @@ const { t } = useI18n()
           class="interactive-surface inline-flex min-h-11 items-center gap-3 rounded-[var(--radius-sm)] px-2 text-sm font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-interactive)]"
           aria-label="LifeBoard"
         >
-          <span class="flex size-9 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-primary-soft)] text-[var(--color-accent-text)]" aria-hidden="true">
-            LB
-          </span>
+          <BrandMark class="text-[var(--color-accent-text)]" />
           <span>LifeBoard</span>
         </RouterLink>
         <RouterLink

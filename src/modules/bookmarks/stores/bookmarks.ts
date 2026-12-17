@@ -1,3 +1,4 @@
+import { durableLimits, durableLimitMessages } from '@/shared/persistence/durableLimits'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { BOOKMARKS_STORAGE_VERSION } from '@/modules/bookmarks/constants/bookmarks'
@@ -148,6 +149,11 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
   }
 
   function addBookmark(draft: BookmarkDraft) {
+    if (writesBlocked) return false
+    if (bookmarks.value.length >= durableLimits.bookmarks) {
+      persistenceError.value = durableLimitMessages.bookmarks
+      return false
+    }
     const prepared = prepareBookmarkDraft(draft)
     if (hasBookmarkValidationErrors(prepared.validation)) return false
 

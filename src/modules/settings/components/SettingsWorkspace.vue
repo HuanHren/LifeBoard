@@ -426,7 +426,9 @@ function exportBackup() {
   try {
     const backup = createLifeBoardBackup({ themeMode: mode.value, language: locale.value })
     if (!backup.ok) {
-      backupError.value = 'settings.message.backupDownloadFailed'
+      backupError.value = backup.error.code === 'PORTABLE_BACKUP_TOO_LARGE'
+        ? 'settings.message.backupTooLarge'
+        : 'settings.message.backupDownloadFailed'
       return
     }
     downloadLifeBoardBackup(backup.data.download)
@@ -857,6 +859,12 @@ onMounted(() => {
 }
 
 .settings-hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
   display: grid;
   gap: clamp(1rem, 2vw, 1.5rem);
   background:
@@ -877,6 +885,8 @@ onMounted(() => {
 }
 
 .settings-hero__title {
+  font-family: var(--font-editorial);
+  letter-spacing: -0.025em;
   margin: 0;
   color: var(--color-text-primary);
   font-size: var(--font-size-page-title);
@@ -1034,6 +1044,12 @@ onMounted(() => {
   }
 
   .settings-hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
     grid-template-columns: minmax(0, 1.15fr) minmax(24rem, 0.85fr);
     align-items: center;
     padding: var(--space-6) var(--space-8);
@@ -1070,6 +1086,12 @@ onMounted(() => {
 
 @media (max-width: 40rem) {
   .settings-hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
     gap: var(--space-4);
     padding: var(--space-5);
   }

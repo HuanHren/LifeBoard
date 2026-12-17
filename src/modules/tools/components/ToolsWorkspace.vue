@@ -68,7 +68,7 @@ watch(
 
 <template>
   <div class="tools-workspace">
-    <BaseSurface as="section" class="tools-hero" aria-labelledby="tools-title" padding="lg" variant="raised">
+    <BaseSurface as="section" class="tools-hero" aria-labelledby="tools-title" padding="none" variant="plain">
       <div class="tools-hero__copy">
         <h1 id="tools-title" class="tools-hero__title">
           {{ t('tools.page.title') }}
@@ -164,6 +164,12 @@ watch(
 }
 
 .tools-hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
   display: grid;
   gap: var(--space-5);
   background: var(--color-surface-raised);
@@ -175,6 +181,8 @@ watch(
 }
 
 .tools-hero__title {
+  font-family: var(--font-editorial);
+  letter-spacing: -0.025em;
   color: var(--color-text-primary);
   font-size: var(--font-size-page-title);
   font-weight: var(--font-weight-semibold);
@@ -304,6 +312,12 @@ watch(
 
 @media (min-width: 72rem) {
   .tools-hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
     grid-template-columns: minmax(0, 1.2fr) minmax(22rem, 0.8fr);
     align-items: end;
   }
@@ -329,6 +343,12 @@ watch(
   }
 
   .tools-hero {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: var(--space-4) var(--space-6);
     gap: var(--space-4);
   }
 

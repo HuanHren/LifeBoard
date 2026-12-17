@@ -15,6 +15,8 @@ const ROUTES = [
   { name: 'Home', path: '/app' },
   { name: 'Calendar', path: '/calendar' },
   { name: 'Weather', path: '/weather' },
+  { name: 'WeatherCities', path: '/weather/cities' },
+  { name: 'WeatherLongRange', path: '/weather/15-day' },
   { name: 'Todos', path: '/todos' },
   { name: 'Tools', path: '/tools' },
   { name: 'Bookmarks', path: '/bookmarks' },
@@ -35,6 +37,9 @@ const PORT = Number(process.env.QA_PREVIEW_PORT || 4173)
 const HOST = process.env.QA_PREVIEW_HOST || '127.0.0.1'
 const EXTERNAL_BASE_URL = process.env.QA_BASE_URL
 const OVERFLOW_TOLERANCE = 1
+const COLOR_SCHEME = process.env.QA_COLOR_SCHEME || 'light'
+const FORCED_COLORS = process.env.QA_FORCED_COLORS || 'none'
+const REDUCED_MOTION = process.env.QA_REDUCED_MOTION || 'reduce'
 
 let previewProcess = null
 
@@ -128,10 +133,9 @@ async function startPreview() {
   }
 
   const port = await findPort(PORT)
-  const previewCommand = process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : 'npm'
-  const previewArgs = process.platform === 'win32'
-    ? ['/d', '/s', '/c', `npm run preview -- --host ${HOST} --port ${port}`]
-    : ['run', 'preview', '--', '--host', HOST, '--port', String(port)]
+  const previewCommand = process.execPath
+  const viteCli = path.join(path.dirname(require.resolve('vite/package.json')), 'bin', 'vite.js')
+  const previewArgs = [viteCli, 'preview', '--host', HOST, '--port', String(port)]
   previewProcess = spawn(
     previewCommand,
     previewArgs,
@@ -793,7 +797,7 @@ async function checkCalendar(page, route, viewport, failures) {
   }
 
   await page.keyboard.press('Enter')
-  const selectedDate = await page.locator('[data-calendar-date][aria-selected="true"]').getAttribute('data-calendar-date').catch(() => null)
+  const selectedDate = await page.locator('[role="gridcell"][aria-selected="true"] [data-calendar-date]').getAttribute('data-calendar-date').catch(() => null)
   if (selectedDate !== focusedDate) {
     addFailure(failures, route, viewport, 'calendar-keyboard-select', 'Enter did not select the focused day.')
   }
@@ -1001,11 +1005,27 @@ async function runRouteSpecificChecks(page, route, viewport, failures) {
   if (route.name === 'NotFound') await checkNotFound(page, route, viewport, failures)
 }
 
+async function checkAxe(page, route, viewport, failures) {
+  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
+  const violations = await page.evaluate(async () => {
+    const results = await globalThis.axe.run()
+    return results.violations
+      .filter(({ impact }) => impact === 'serious' || impact === 'critical')
+      .map(({ id, impact, help, nodes }) => ({
+        id, impact, help, targets: nodes.map(({ target }) => target.join(' ')),
+      }))
+  })
+
+  for (const { id, impact, help, targets } of violations) {
+    addFailure(failures, route, viewport, 'axe:' + id, impact + ': ' + help, targets.join(', '))
+  }
+}
+
 async function run() {
   const startedAt = Date.now()
   const { chromium } = loadPlaywright()
   const preview = await startPreview()
-  const browser = await chromium.launch({ headless: true })
+  const browser = await chromium.launch({ headless: true, channel: process.env.QA_BROWSER_CHANNEL || undefined })
   const failures = []
   const results = []
   let consoleErrorCount = 0
@@ -1036,7 +1056,9 @@ async function run() {
         }
         const context = await browser.newContext({
           viewport: { width: viewport.width, height: viewport.height },
-          reducedMotion: 'reduce',
+          colorScheme: COLOR_SCHEME,
+          forcedColors: FORCED_COLORS,
+          reducedMotion: REDUCED_MOTION,
         })
         const page = await context.newPage()
         const consoleErrors = []
@@ -1049,7 +1071,7 @@ async function run() {
           consoleErrors.push(error.message)
         })
 
-        if (route.name === 'Weather') {
+        if (route.name.startsWith('Weather')) {
           await seedWeatherLoadedRoute(page)
         }
         if (route.name === 'Calendar') {
@@ -1057,6 +1079,17 @@ async function run() {
         }
 
         await checkCommon(page, route, viewport, failures)
+        await checkAxe(page, route, viewport, failures)
+        if (ARGS.has('--weather-evidence') && route.name === 'Weather' && ['desktop', 'mobile'].includes(viewport.name)) {
+          await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0) })
+          const evidenceDir = path.resolve('.qa', 'lifeboard-weather-loaded')
+          fs.mkdirSync(evidenceDir, { recursive: true })
+          await page.screenshot({
+            path: path.join(evidenceDir, viewport.name + '-' + COLOR_SCHEME + '.png'),
+            fullPage: true,
+            animations: 'disabled',
+          })
+        }
         await runRouteSpecificChecks(page, route, viewport, failures)
 
         for (const error of consoleErrors) {
@@ -1088,6 +1121,9 @@ async function run() {
   const passedCombos = total - failedCombos
   const summary = {
     status: failures.length > 0 ? 'FAIL' : 'PASS',
+    colorScheme: COLOR_SCHEME,
+    forcedColors: FORCED_COLORS,
+    reducedMotion: REDUCED_MOTION,
     totalRouteViewports: total,
     passedRouteViewports: passedCombos,
     failedRouteViewports: failedCombos,
@@ -1119,9 +1155,9 @@ async function run() {
       'dialogs',
       'route-specific-smoke',
       'reduced-motion',
+      'axe-serious-and-critical',
     ],
     limitations: [
-      'axe is intentionally not integrated in Stage 19',
       'business workflows remain smoke-level only',
       'Vite chunk-size warnings are build-time P2 follow-up items',
     ],

@@ -1,3 +1,4 @@
+import { storageKeys } from '@/shared/persistence/storageKeys'
 import {
   BOOKMARKS_PORTABLE_SCHEMA_VERSION,
   LEGACY_BACKUP_ROOT_VERSION_1,
@@ -178,21 +179,21 @@ const fixtureBookmark = {
 }
 
 export const validPortableExportStorage: Readonly<Record<string, string>> = Object.freeze({
-  'lifeboard-theme': 'dark',
-  'lifeboard.language': 'zh-CN',
-  'lifeboard-weather-location': JSON.stringify(fixtureLocation),
-  'lifeboard-weather-favorite-cities': JSON.stringify({
+  [storageKeys.theme]: 'dark',
+  [storageKeys.language]: 'zh-CN',
+  [storageKeys.weatherLocation]: JSON.stringify(fixtureLocation),
+  [storageKeys.weatherFavorites]: JSON.stringify({
     version: 1,
     favoriteCities: [fixtureFavorite],
     internalOnly: 'OMIT_FAVORITES_ENVELOPE_INTERNAL',
   }),
-  'lifeboard.todos': JSON.stringify({
+  [storageKeys.todos]: JSON.stringify({
     version: 1,
     tasks: [fixtureTask],
     countdowns: [fixtureCountdown],
     internalOnly: 'OMIT_TODOS_ENVELOPE_INTERNAL',
   }),
-  'lifeboard.bookmarks': JSON.stringify({
+  [storageKeys.bookmarks]: JSON.stringify({
     version: 1,
     bookmarks: [fixtureBookmark],
     internalOnly: 'OMIT_BOOKMARKS_ENVELOPE_INTERNAL',
@@ -203,43 +204,43 @@ export const emptyPortableExportStorage: Readonly<Record<string, string>> = Obje
 
 export const allPortableAndExcludedStorage: Readonly<Record<string, string>> = Object.freeze({
   ...validPortableExportStorage,
-  'lifeboard.weather.forecastCache.v1': 'EXCLUDED_FORECAST_CACHE',
-  'lifeboard.weather.provider': 'EXCLUDED_PROVIDER_VALUE',
-  'lifeboard.weather.caiyunToken': 'EXCLUDED_CAIYUN_TOKEN',
-  'lifeboard.weather.amapKey': 'EXCLUDED_AMAP_KEY',
-  'lifeboard.weather.autoLocationOnHome': 'EXCLUDED_AUTO_LOCATION',
+  [storageKeys.weatherForecastCache]: 'EXCLUDED_FORECAST_CACHE',
+  [storageKeys.weatherProvider]: 'EXCLUDED_PROVIDER_VALUE',
+  [storageKeys.weatherCaiyunToken]: 'EXCLUDED_CAIYUN_TOKEN',
+  [storageKeys.weatherAmapKey]: 'EXCLUDED_AMAP_KEY',
+  [storageKeys.weatherAutoLocationOnHome]: 'EXCLUDED_AUTO_LOCATION',
   __lifeboard_weather_runtime_debug: 'EXCLUDED_DEBUG_FLAG',
 })
 
 export const corruptTodosStorage = Object.freeze({
   ...validPortableExportStorage,
-  'lifeboard.todos': '{',
+  [storageKeys.todos]: '{',
 })
 
 export const corruptBookmarksStorage = Object.freeze({
   ...validPortableExportStorage,
-  'lifeboard.bookmarks': JSON.stringify({ version: 1, bookmarks: 'invalid' }),
+  [storageKeys.bookmarks]: JSON.stringify({ version: 1, bookmarks: 'invalid' }),
 })
 
 export const invalidLanguageStorage = Object.freeze({
   ...validPortableExportStorage,
-  'lifeboard.language': 'fr-FR',
+  [storageKeys.language]: 'fr-FR',
 })
 
 export const duplicateTaskIdStorage = Object.freeze({
   ...validPortableExportStorage,
-  'lifeboard.todos': JSON.stringify({
+  [storageKeys.todos]: JSON.stringify({
     version: 1,
     tasks: [fixtureTask, { ...fixtureTask, title: '重复任务' }],
     countdowns: [],
   }),
 })
 
-export const createOversizedPortableExportStorage = (): Readonly<Record<string, string>> => {
-  const bookmarks = Array.from({ length: 1_500 }, (_, index) => ({
+export const createOversizedPortableExportStorage = (length = 7_000, urlPadding = 1_700): Readonly<Record<string, string>> => {
+  const bookmarks = Array.from({ length }, (_, index) => ({
     id: `oversized-bookmark-${index}`,
     title: `Fixture ${index}`,
-    url: `https://example.com/${index}`,
+    url: `https://example.com/${index}/${'x'.repeat(urlPadding)}`,
     category: 'fixture',
     note: '数'.repeat(280),
     pinned: false,
@@ -249,7 +250,7 @@ export const createOversizedPortableExportStorage = (): Readonly<Record<string, 
 
   return Object.freeze({
     ...validPortableExportStorage,
-    'lifeboard.bookmarks': JSON.stringify({ version: 1, bookmarks }),
+    [storageKeys.bookmarks]: JSON.stringify({ version: 1, bookmarks }),
   })
 }
 
@@ -294,20 +295,20 @@ export const validLegacyBackupV2 = Object.freeze({
 } as const)
 
 export const nonPortableSentinelStorage = Object.freeze({
-  'lifeboard.weather.forecastCache.v1': 'SENTINEL_FORECAST_CACHE',
-  'lifeboard.weather.provider': 'SENTINEL_PROVIDER',
-  'lifeboard.weather.caiyunToken': 'SENTINEL_CAIYUN_TOKEN',
-  'lifeboard.weather.amapKey': 'SENTINEL_AMAP_KEY',
-  'lifeboard.weather.autoLocationOnHome': 'SENTINEL_AUTO_LOCATION',
+  [storageKeys.weatherForecastCache]: 'SENTINEL_FORECAST_CACHE',
+  [storageKeys.weatherProvider]: 'SENTINEL_PROVIDER',
+  [storageKeys.weatherCaiyunToken]: 'SENTINEL_CAIYUN_TOKEN',
+  [storageKeys.weatherAmapKey]: 'SENTINEL_AMAP_KEY',
+  [storageKeys.weatherAutoLocationOnHome]: 'SENTINEL_AUTO_LOCATION',
   __lifeboard_weather_runtime_debug: 'SENTINEL_DEBUG',
 })
 
 export const originalPortableStorage = Object.freeze({
-  'lifeboard-theme': 'system',
-  'lifeboard.language': 'en-US',
-  'lifeboard-weather-location': '{"old":"location"}',
-  'lifeboard-weather-favorite-cities': '{"old":"favorites"}',
-  'lifeboard.todos': '{"old":"todos"}',
-  'lifeboard.bookmarks': '{"old":"bookmarks"}',
+  [storageKeys.theme]: 'system',
+  [storageKeys.language]: 'en-US',
+  [storageKeys.weatherLocation]: '{"old":"location"}',
+  [storageKeys.weatherFavorites]: '{"old":"favorites"}',
+  [storageKeys.todos]: '{"old":"todos"}',
+  [storageKeys.bookmarks]: '{"old":"bookmarks"}',
   ...nonPortableSentinelStorage,
 })

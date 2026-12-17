@@ -20,7 +20,7 @@ const errorKeys: Record<string, TranslationKey> = {
     'settings.error.weatherInvalid',
   'The saved weather location contains invalid JSON. It was left unchanged for recovery.':
     'settings.error.weatherInvalidJson',
-  'This backup is larger than 1MB. Choose a smaller LifeBoard JSON backup.':
+  'This backup is larger than 16 MiB. Choose a smaller LifeBoard JSON backup.':
     'settings.error.backupTooLarge',
   'The selected file could not be read.':
     'settings.error.fileUnreadable',

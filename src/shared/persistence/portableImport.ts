@@ -1,6 +1,7 @@
 import {
   BOOKMARKS_PORTABLE_SCHEMA_VERSION,
   MAX_PORTABLE_BACKUP_BYTES,
+  MAX_PORTABLE_BACKUP_MIB,
   SETTINGS_PORTABLE_SCHEMA_VERSION,
   TODOS_PORTABLE_SCHEMA_VERSION,
   WEATHER_PORTABLE_SCHEMA_VERSION,
@@ -121,7 +122,7 @@ export const preparePortableImportFile = async (
     return importFailure('FILE_READ_FAILED', 'file', null, 'Backup file is empty.')
   }
   if (file.size > MAX_PORTABLE_BACKUP_BYTES) {
-    return importFailure('FILE_TOO_LARGE', 'file', null, 'Backup file exceeds the 1 MiB limit.')
+    return importFailure('FILE_TOO_LARGE', 'file', null, `Backup file exceeds the ${MAX_PORTABLE_BACKUP_MIB} MiB limit.`)
   }
 
   let bytes: Uint8Array
@@ -131,7 +132,7 @@ export const preparePortableImportFile = async (
     return importFailure('FILE_READ_FAILED', 'file', null, 'Backup file could not be read.', { recoverable: true, severity: 'error' })
   }
   if (bytes.byteLength === 0) return importFailure('FILE_READ_FAILED', 'file', null, 'Backup file is empty.')
-  if (bytes.byteLength > MAX_PORTABLE_BACKUP_BYTES) return importFailure('FILE_TOO_LARGE', 'file', null, 'Backup file exceeds the 1 MiB limit.')
+  if (bytes.byteLength > MAX_PORTABLE_BACKUP_BYTES) return importFailure('FILE_TOO_LARGE', 'file', null, `Backup file exceeds the ${MAX_PORTABLE_BACKUP_MIB} MiB limit.`)
 
   const hasBom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
   let text: string

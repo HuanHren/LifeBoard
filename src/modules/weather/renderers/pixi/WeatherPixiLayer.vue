@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   computed,
-  onMounted,
   onBeforeUnmount,
   shallowRef,
   useTemplateRef,
@@ -452,11 +451,7 @@ async function initializePixi() {
   }
 
   const root = rootRef.value
-
-  if (!root) {
-    setStatus('static-fallback')
-    return
-  }
+  if (!root || disposed) return
 
   const generation = initGeneration.value
   const startMs = performance.now()
@@ -808,6 +803,8 @@ async function initializePixi() {
       initializingApp = null
     }
 
+    if (disposed || generation !== initGeneration.value) return
+
     if (import.meta.env.DEV) {
       console.warn('Weather Pixi renderer fell back to static poster.', error)
     }
@@ -817,24 +814,25 @@ async function initializePixi() {
 }
 
 watch(
-  canAttemptPixi,
-  () => {
-    void initializePixi()
+  [
+    rootRef,
+    canAttemptPixi,
+    () => props.imageElement,
+    () => props.visualKey,
+    () => props.scenePlan?.id ?? null,
+    () => props.referenceScene?.key ?? null,
+  ],
+  ([root, eligible]) => {
+    if (!root || disposed) return
+    if (eligible) {
+      void initializePixi()
+    } else if (status.value === 'loading' || handles) {
+      destroyPixi('static-fallback')
+    } else if (status.value !== 'static-fallback') {
+      setStatus('static-fallback')
+    }
   },
-  { flush: 'post', immediate: true },
-)
-
-watch(
-  () => [
-    props.imageElement,
-    props.visualKey,
-    props.scenePlan?.id ?? null,
-    props.referenceScene?.key ?? null,
-    props.enabled,
-  ] as const,
-  () => {
-    void initializePixi()
-  },
+  // One post-render transaction for a mounted root, new source and eligibility.
   { flush: 'post' },
 )
 
@@ -851,17 +849,9 @@ function installMediaListeners() {
 
   const handleReducedMotionChange = (event: MediaQueryListEvent) => {
     prefersReducedMotion.value = event.matches
-
-    if (event.matches) {
-      destroyPixi('static-fallback')
-      return
-    }
-
-    void initializePixi()
   }
   const handleMobileChange = (event: MediaQueryListEvent) => {
     isMobileViewport.value = event.matches
-    resizeScene()
   }
   const handleTabletChange = () => {
     resizeScene()
@@ -892,9 +882,6 @@ if (typeof window !== 'undefined') {
   recordWeatherPixiVisibilityListenerAdded()
 }
 
-onMounted(() => {
-  void initializePixi()
-})
 
 onBeforeUnmount(() => {
   disposed = true

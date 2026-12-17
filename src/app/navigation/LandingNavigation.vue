@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandMark from '@/components/base/BrandMark.vue'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import BaseIcon from '@/components/base/BaseIcon.vue'
@@ -75,9 +76,8 @@ onBeforeUnmount(() => {
       <RouterLink
         :to="{ name: 'landing' }"
         class="interactive-surface landing-nav__brand"
-        aria-label="LifeBoard"
       >
-        <span class="landing-nav__brand-mark" aria-hidden="true">LB</span>
+        <span class="landing-nav__brand-mark"><BrandMark /></span>
         <span>LifeBoard</span>
       </RouterLink>
 

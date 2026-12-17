@@ -1,3 +1,4 @@
+import { durableLimits } from './durableLimits'
 import {
   LIFEBOARD_BACKUP_FORMAT,
   LIFEBOARD_BACKUP_SCHEMA_VERSION,
@@ -109,7 +110,7 @@ export interface SafeTreeLimits {
 
 export const DEFAULT_SAFE_TREE_LIMITS: SafeTreeLimits = Object.freeze({
   maximumDepth: 32,
-  maximumArrayLength: 10_000,
+  maximumArrayLength: Math.max(...Object.values(durableLimits)),
   maximumObjectProperties: 64,
   maximumStringLength: 4_096,
   maximumNodes: 250_000,

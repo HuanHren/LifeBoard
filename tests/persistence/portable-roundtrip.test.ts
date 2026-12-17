@@ -6,6 +6,7 @@ import {
   type PortableBackupV1,
 } from '@/shared/persistence'
 import {
+  createOversizedPortableExportStorage,
   emptyPortableBackupV1,
   nonPortableSentinelStorage,
   validPortableBackupV1,
@@ -53,6 +54,57 @@ describe('portable export/import round trip', () => {
     ;(backup.data.todos.payload.tasks[0] as { title: string }).title = '整理照片 - 東京'
     const result = runRoundTrip(backup)
     expect(result.exported.data.todos.payload.tasks).toEqual(backup.data.todos.payload.tasks)
+  })
+
+  it('exports and restores Xiaomi current-location provider identifiers', () => {
+    const selectedLocation = {
+      ...validPortableBackupV1.data.weather.payload.selectedLocation!,
+      source: 'xiaomi',
+      providerLocationIds: { xiaomi: 'synthetic-xiaomi-city', openMeteo: 'synthetic-meteo-city' },
+    }
+    const initial = createInstrumentedStorage({
+      ...validPortableExportStorage,
+      'lifeboard-weather-location': JSON.stringify(selectedLocation),
+    })
+    const first = createPortableBackupExport({
+      storage: initial.adapter,
+      exportedAt: '2026-07-12T06:30:00.000Z',
+      appVersion: 'fixture',
+    })
+    expect(first.ok).toBe(true)
+    if (!first.ok) throw new Error(first.error.code)
+    expect(first.data.backup.data.weather).toMatchObject({ schemaVersion: 2, payload: { selectedLocation } })
+    expect(runRoundTrip(first.data.backup).exported.data.weather.payload.selectedLocation)
+      .toEqual(selectedLocation)
+  })
+
+  it('still imports weather payload version 1 and upgrades the canonical envelope', () => {
+    const weather = { ...validPortableBackupV1.data.weather, schemaVersion: 1 }
+    const old = { ...validPortableBackupV1, data: { ...validPortableBackupV1.data, weather } }
+    const prepared = preparePortableImportValue(old, { currentLanguage: 'en-US', currentThemeMode: 'system' })
+    expect(prepared.ok).toBe(true)
+    if (!prepared.ok) throw new Error(prepared.error.code)
+    expect(prepared.data.backup.data.weather).toMatchObject({
+      schemaVersion: 2,
+      payload: weather.payload,
+    })
+  })
+
+  it('backs up a Unicode-heavy local collection above 1 MiB without losing records', () => {
+    const records = JSON.parse(createOversizedPortableExportStorage(1_500, 0)['lifeboard.bookmarks']!).bookmarks
+    const storage = createInstrumentedStorage({
+      ...validPortableExportStorage,
+      'lifeboard.bookmarks': JSON.stringify({ version: 1, bookmarks: records }),
+    })
+    const exported = createPortableBackupExport({
+      storage: storage.adapter,
+      exportedAt: '2026-07-12T06:30:00.000Z',
+      appVersion: 'fixture',
+    })
+    expect(exported.ok).toBe(true)
+    if (!exported.ok) throw new Error(exported.error.code)
+    expect(new TextEncoder().encode(exported.data.download.text).length).toBeGreaterThan(1_048_576)
+    expect(runRoundTrip(exported.data.backup).exported.data.bookmarks.payload.bookmarks).toEqual(records)
   })
 
   it('keeps secrets, cache, device preferences, and debug state unchanged', () => {

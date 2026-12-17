@@ -1,45 +1,8 @@
+import { isFiniteCoordinate, readJsonBody, requestJsonUpstream, sendJson } from '../server/weather/proxyHttp.js'
+
 const AMAP_API_ORIGIN = 'https://restapi.amap.com'
 
-function sendJson(response, statusCode, payload) {
-  response.statusCode = statusCode
-  response.setHeader('Content-Type', 'application/json; charset=utf-8')
-  response.setHeader('Cache-Control', 'no-store')
-  response.end(JSON.stringify(payload))
-}
 
-function readJsonBody(request) {
-  if (request.body && typeof request.body === 'object') {
-    return Promise.resolve(request.body)
-  }
-
-  if (typeof request.body === 'string') {
-    try {
-      return Promise.resolve(JSON.parse(request.body))
-    } catch {
-      return Promise.resolve(null)
-    }
-  }
-
-  return new Promise((resolve) => {
-    let rawBody = ''
-
-    request.on('data', (chunk) => {
-      rawBody += chunk
-    })
-
-    request.on('end', () => {
-      try {
-        resolve(rawBody ? JSON.parse(rawBody) : null)
-      } catch {
-        resolve(null)
-      }
-    })
-
-    request.on('error', () => {
-      resolve(null)
-    })
-  })
-}
 
 function normalizeLocale(value) {
   if (value === 'zh-CN') return 'zh_cn'
@@ -47,9 +10,6 @@ function normalizeLocale(value) {
   return null
 }
 
-function isFiniteCoordinate(value, min, max) {
-  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
-}
 
 function stringOrNull(value) {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
@@ -142,32 +102,20 @@ export default async function handler(request, response) {
     return
   }
 
-  let upstreamResponse
-
-  try {
-    upstreamResponse = await fetch(createAmapUrl({ key, longitude, latitude, locale }), {
-      headers: {
-        Accept: 'application/json',
-      },
-    })
-  } catch {
+  const upstream = await requestJsonUpstream(createAmapUrl({ key, longitude, latitude, locale }))
+  if (upstream.kind === 'unavailable') {
     sendJson(response, 502, { error: 'amapUnavailable' })
     return
   }
-
-  let payload
-
-  try {
-    payload = await upstreamResponse.json()
-  } catch {
+  if (upstream.kind === 'unreadable') {
     sendJson(response, 502, { error: 'amapUnreadable' })
     return
   }
-
-  if (!upstreamResponse.ok || payload?.status !== '1') {
+  if (upstream.kind === 'http' || upstream.payload?.status !== '1') {
     sendJson(response, 502, { error: 'amapRejected' })
     return
   }
+  const payload = upstream.payload
 
   const location = normalizeReverseLocation({ payload, longitude, latitude })
 

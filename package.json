@@ -30,7 +30,9 @@
     "verify:weather-w4:preview": "node scripts/verify-weather-w4-preview.mjs",
     "verify:weather-w5:preview": "node scripts/verify-weather-w5-preview.mjs",
     "qa:design": "npm run build && npm run qa:screenshots",
-    "qa": "npm run build && npm run qa:a11y:routes"
+    "qa": "npm run build && npm run qa:a11y:routes",
+    "qa:persistence": "node scripts/qa-lifeboard-persistence.mjs",
+    "qa:keyboard": "node scripts/qa-lifeboard-persistence.mjs --keyboard"
   },
   "dependencies": {
     "gsap": "^3.15.0",
@@ -44,6 +46,7 @@
     "@types/node": "^24.12.3",
     "@vitejs/plugin-vue": "^6.0.6",
     "@vue/tsconfig": "^0.9.1",
+    "axe-core": "^4.14.1",
     "playwright": "^1.61.1",
     "tailwindcss": "^4.3.0",
     "typescript": "~6.0.2",

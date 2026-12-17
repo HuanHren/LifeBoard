@@ -90,7 +90,7 @@ watch(locale, setLocale, { immediate: true })
 
 <template>
   <div class="flex min-w-0 max-w-full flex-col gap-6 pb-[var(--mobile-nav-clearance)] lg:pb-0">
-    <header class="flex min-w-0 max-w-full flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <header class="flex min-w-0 max-w-full flex-col gap-4 border-b border-[var(--color-border-soft)] pb-[var(--space-4)] lg:flex-row lg:items-end lg:justify-between">
       <div class="min-w-0 max-w-3xl space-y-3">
         <p class="text-sm font-medium text-[var(--color-text-secondary)]">
           {{ t('weather.page.cityContext', { city: activeLocationLabel }) }}
@@ -105,13 +105,13 @@ watch(locale, setLocale, { immediate: true })
 
       <div class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         <RouterLink
-          class="control-focus interactive-surface inline-flex min-h-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-control-border)] bg-[var(--color-surface-raised)] px-3 text-sm font-medium text-[var(--color-text-primary)] transition hover:border-[var(--color-accent)] hover:bg-[var(--color-surface-interactive)]"
+          class="control-focus interactive-surface inline-flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-control-border)] bg-[var(--color-surface-raised)] px-3 text-sm font-medium text-[var(--color-text-primary)] transition hover:border-[var(--color-accent)] hover:bg-[var(--color-surface-interactive)]"
           :to="{ name: 'weather-15-day' }"
         >
           {{ t('weather.longRange.viewAction') }}
         </RouterLink>
         <RouterLink
-          class="control-focus interactive-surface inline-flex min-h-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-primary)] bg-[var(--color-primary)] px-3 text-sm font-medium text-[var(--color-primary-foreground)] transition hover:bg-[var(--color-accent-hover)]"
+          class="control-focus interactive-surface inline-flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] px-3 text-sm font-medium text-[var(--color-accent-text)] hover:bg-[var(--color-accent-wash)]"
           :to="{ name: 'weather-cities' }"
         >
           {{ t('weather.hero.manageCities') }}

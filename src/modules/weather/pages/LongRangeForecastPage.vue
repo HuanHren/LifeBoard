@@ -163,7 +163,7 @@ onBeforeUnmount(() => {
       :title="t('weather.longRange.emptyTitle')"
     />
 
-    <div v-else-if="forecastSnapshot" class="space-y-6">
+    <div v-else-if="forecastSnapshot" class="min-w-0 max-w-full space-y-6">
       <p
         class="rounded-[var(--radius-md)] border border-[var(--color-border-soft)] bg-[var(--color-surface-raised)] px-4 py-3 text-sm leading-6 text-[var(--color-text-secondary)]"
       >

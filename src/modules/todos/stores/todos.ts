@@ -1,3 +1,4 @@
+import { durableLimits, durableLimitMessages } from '@/shared/persistence/durableLimits'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { TODOS_STORAGE_VERSION } from '@/modules/todos/constants/todos'
@@ -32,6 +33,7 @@ export const useTodosStore = defineStore('todos', () => {
   const activeFilter = shallowRef<TaskFilter>('today')
   const isInitialized = shallowRef(false)
   const persistenceError = shallowRef<string | null>(null)
+  const writesBlocked = shallowRef(false)
   const localToday = useLocalToday()
 
   function isDeleted(task: Task) {
@@ -137,6 +139,8 @@ export const useTodosStore = defineStore('todos', () => {
   const hasCountdowns = computed(() => countdowns.value.length > 0)
 
   function persistNext(nextTasks: Task[], nextCountdowns: Countdown[]) {
+    if (writesBlocked.value) return false
+
     const result = saveTodosStorage({
       version: TODOS_STORAGE_VERSION,
       tasks: nextTasks,
@@ -154,26 +158,33 @@ export const useTodosStore = defineStore('todos', () => {
     return true
   }
 
-  function initializeTodos() {
-    if (isInitialized.value) {
-      return
-    }
-
+  function reloadStoredTodos() {
     const result = loadTodosStorage()
-    isInitialized.value = true
-
     if (!result.ok) {
+      writesBlocked.value = true
       persistenceError.value = result.error
-      return
+      return false
     }
 
-    if (result.data) {
-      tasks.value = result.data.tasks
-      countdowns.value = result.data.countdowns
-    }
+    tasks.value = result.data?.tasks ?? []
+    countdowns.value = result.data?.countdowns ?? []
+    persistenceError.value = null
+    writesBlocked.value = false
+    return true
+  }
+
+  function initializeTodos() {
+    if (isInitialized.value) return
+    isInitialized.value = true
+    reloadStoredTodos()
   }
 
   function addTask(draft: TaskDraft) {
+    if (writesBlocked.value) return false
+    if (tasks.value.length >= durableLimits.tasks) {
+      persistenceError.value = durableLimitMessages.tasks
+      return false
+    }
     const normalized = normalizeTaskDraft(draft)
     if (hasValidationErrors(validateTaskDraft(normalized))) return false
 
@@ -255,6 +266,11 @@ export const useTodosStore = defineStore('todos', () => {
   }
 
   function addCountdown(draft: CountdownDraft) {
+    if (writesBlocked.value) return false
+    if (countdowns.value.length >= durableLimits.countdowns) {
+      persistenceError.value = durableLimitMessages.countdowns
+      return false
+    }
     const normalized = normalizeCountdownDraft(draft)
     if (hasValidationErrors(validateCountdownDraft(normalized))) return false
 
@@ -288,15 +304,27 @@ export const useTodosStore = defineStore('todos', () => {
   }
 
   function retryPersistence() {
-    return persistNext(tasks.value, countdowns.value)
+    return writesBlocked.value ? reloadStoredTodos() : persistNext(tasks.value, countdowns.value)
   }
 
   function synchronizeFromSettings(nextTasks: Task[], nextCountdowns: Countdown[]) {
-    tasks.value.splice(0, tasks.value.length, ...nextTasks)
-    countdowns.value.splice(0, countdowns.value.length, ...nextCountdowns)
-    persistenceError.value = null
+    // A Settings rollback may reintroduce unreadable disk data. Do not
+    // treat a fallback in-memory snapshot as permission to overwrite it.
+    const source = loadTodosStorage()
     isInitialized.value = true
+    if (!source.ok) {
+      writesBlocked.value = true
+      persistenceError.value = source.error
+      return
+    }
+
+    tasks.value = [...nextTasks]
+    countdowns.value = [...nextCountdowns]
+    writesBlocked.value = false
+    persistenceError.value = null
   }
+
+  initializeTodos()
 
   return {
     tasks,
@@ -304,6 +332,7 @@ export const useTodosStore = defineStore('todos', () => {
     activeFilter,
     isInitialized,
     persistenceError,
+    writesBlocked: computed(() => writesBlocked.value),
     localToday,
     todayTasks,
     upcomingTasks,

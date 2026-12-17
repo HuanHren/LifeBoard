@@ -1,51 +1,10 @@
+import { isFiniteCoordinate, readJsonBody, requestJsonUpstream, sendJson } from '../server/weather/proxyHttp.js'
+
 const DAILY_FORECAST_LENGTH = 15
 const HOURLY_FORECAST_LENGTH = 24
 const CAIYUN_API_ORIGIN = 'https://api.caiyunapp.com'
 
-function sendJson(response, statusCode, payload) {
-  response.statusCode = statusCode
-  response.setHeader('Content-Type', 'application/json; charset=utf-8')
-  response.setHeader('Cache-Control', 'no-store')
-  response.end(JSON.stringify(payload))
-}
 
-function readJsonBody(request) {
-  if (request.body && typeof request.body === 'object') {
-    return Promise.resolve(request.body)
-  }
-
-  if (typeof request.body === 'string') {
-    try {
-      return Promise.resolve(JSON.parse(request.body))
-    } catch {
-      return Promise.resolve(null)
-    }
-  }
-
-  return new Promise((resolve) => {
-    let rawBody = ''
-
-    request.on('data', (chunk) => {
-      rawBody += chunk
-    })
-
-    request.on('end', () => {
-      try {
-        resolve(rawBody ? JSON.parse(rawBody) : null)
-      } catch {
-        resolve(null)
-      }
-    })
-
-    request.on('error', () => {
-      resolve(null)
-    })
-  })
-}
-
-function isFiniteCoordinate(value, min, max) {
-  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
-}
 
 function normalizeLocale(value) {
   if (value === 'zh-CN') return 'zh_CN'
@@ -54,7 +13,8 @@ function normalizeLocale(value) {
 }
 
 function errorStatusForUpstream(statusCode) {
-  if (statusCode === 400 || statusCode === 401 || statusCode === 403 || statusCode === 429) {
+  if (statusCode === 429) return 429
+  if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
     return 401
   }
 
@@ -66,7 +26,8 @@ function errorStatusForUpstream(statusCode) {
 }
 
 function errorCodeForUpstream(statusCode) {
-  if (statusCode === 400 || statusCode === 401 || statusCode === 403 || statusCode === 429) {
+  if (statusCode === 429) return 'caiyunRateLimited'
+  if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
     return 'caiyunAuth'
   }
 
@@ -130,36 +91,26 @@ export default async function handler(request, response) {
     return
   }
 
-  const upstreamUrl = createCaiyunUrl({ token, longitude, latitude, locale })
-  let upstreamResponse
-
-  try {
-    upstreamResponse = await fetch(upstreamUrl, {
-      headers: {
-        Accept: 'application/json',
-      },
-    })
-  } catch {
+  const upstream = await requestJsonUpstream(createCaiyunUrl({ token, longitude, latitude, locale }))
+  if (upstream.kind === 'unavailable') {
     sendJson(response, 502, { error: 'caiyunProxyUnavailable' })
     return
   }
-
-  let payload
-
-  try {
-    payload = await upstreamResponse.json()
-  } catch {
-    sendJson(response, 502, { error: 'caiyunUnreadable' })
-    return
-  }
-
-  if (!upstreamResponse.ok) {
-    sendJson(response, errorStatusForUpstream(upstreamResponse.status), {
-      error: errorCodeForUpstream(upstreamResponse.status),
-      status: upstreamResponse.status,
+  if (upstream.kind === 'http') {
+    if (upstream.status === 429 && upstream.retryAfter && upstream.retryAfter.length <= 100) {
+      response.setHeader('Retry-After', upstream.retryAfter)
+    }
+    sendJson(response, errorStatusForUpstream(upstream.status), {
+      error: errorCodeForUpstream(upstream.status),
+      status: upstream.status,
     })
     return
   }
+  if (upstream.kind === 'unreadable') {
+    sendJson(response, 502, { error: 'caiyunUnreadable' })
+    return
+  }
+  const payload = upstream.payload
 
   if (payload && typeof payload === 'object' && payload.status === 'failed') {
     sendJson(response, 401, { error: 'caiyunAuth' })

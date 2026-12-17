@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import BaseIcon from '@/components/base/BaseIcon.vue'
+import BrandMark from '@/components/base/BrandMark.vue'
 import { useI18n } from '@/i18n/useI18n'
 import {
   appMobileMoreNavigationItems,
@@ -194,7 +195,7 @@ onBeforeUnmount(() => {
         class="interactive-surface mobile-menu-panel__link"
         @click="closeMore"
       >
-        <span class="mobile-menu-panel__text-icon" aria-hidden="true">Aa</span>
+        <BaseIcon name="settings" size="sm" />
         <span>{{ t('navigation.more.appearanceLanguage') }}</span>
       </RouterLink>
       <RouterLink
@@ -210,7 +211,7 @@ onBeforeUnmount(() => {
         class="interactive-surface mobile-menu-panel__link"
         @click="closeMore"
       >
-        <span class="mobile-menu-panel__text-icon" aria-hidden="true">LB</span>
+        <BrandMark />
         <span>{{ t('navigation.more.about') }}</span>
       </RouterLink>
     </nav>

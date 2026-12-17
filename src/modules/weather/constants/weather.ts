@@ -1,17 +1,18 @@
-export const WEATHER_STORAGE_KEY = 'lifeboard-weather-location'
-export const WEATHER_FORECAST_CACHE_STORAGE_KEY = 'lifeboard.weather.forecastCache.v1'
+import { storageKeys } from '@/shared/persistence/storageKeys'
+export const WEATHER_STORAGE_KEY = storageKeys.weatherLocation
+export const WEATHER_FORECAST_CACHE_STORAGE_KEY = storageKeys.weatherForecastCache
 export const WEATHER_FORECAST_CACHE_VERSION = 1
 export const WEATHER_FORECAST_CACHE_ENTRY_VERSION = 1
 export const WEATHER_FORECAST_CACHE_MAX_ENTRIES = 4
 export const WEATHER_FORECAST_FRESH_MS = 15 * 60 * 1000
 export const WEATHER_FORECAST_STALE_MS = 2 * 60 * 60 * 1000
-export const WEATHER_FAVORITES_STORAGE_KEY = 'lifeboard-weather-favorite-cities'
+export const WEATHER_FAVORITES_STORAGE_KEY = storageKeys.weatherFavorites
 export const WEATHER_FAVORITES_STORAGE_VERSION = 1
-export const WEATHER_PROVIDER_STORAGE_KEY = 'lifeboard.weather.provider'
-export const WEATHER_CAIYUN_TOKEN_STORAGE_KEY = 'lifeboard.weather.caiyunToken'
-export const WEATHER_AMAP_KEY_STORAGE_KEY = 'lifeboard.weather.amapKey'
+export const WEATHER_PROVIDER_STORAGE_KEY = storageKeys.weatherProvider
+export const WEATHER_CAIYUN_TOKEN_STORAGE_KEY = storageKeys.weatherCaiyunToken
+export const WEATHER_AMAP_KEY_STORAGE_KEY = storageKeys.weatherAmapKey
 export const WEATHER_AUTO_LOCATION_HOME_STORAGE_KEY =
-  'lifeboard.weather.autoLocationOnHome'
+  storageKeys.weatherAutoLocationOnHome
 export const MIN_SEARCH_LENGTH = 2
 export const SEARCH_RESULT_LIMIT = 8
 export const WEATHER_SEARCH_CACHE_MS = 5 * 60 * 1000

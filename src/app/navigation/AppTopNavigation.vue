@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import BaseIcon from '@/components/base/BaseIcon.vue'
+import BrandMark from '@/components/base/BrandMark.vue'
 import ThemeToggle from '@/components/base/ThemeToggle.vue'
 import { useI18n } from '@/i18n/useI18n'
 import {
@@ -58,12 +59,10 @@ onUnmounted(() => {
       <RouterLink
         :to="{ name: 'landing' }"
         class="interactive-surface app-top-nav__brand"
-        aria-label="LifeBoard"
       >
-        <span class="app-top-nav__brand-mark" aria-hidden="true">LB</span>
+        <span class="app-top-nav__brand-mark"><BrandMark /></span>
         <span class="app-top-nav__brand-copy">
           <span class="app-top-nav__brand-title">LifeBoard</span>
-          <span class="app-top-nav__brand-subtitle">{{ t('shell.sidebar.tagline') }}</span>
         </span>
       </RouterLink>
 

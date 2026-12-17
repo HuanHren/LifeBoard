@@ -883,6 +883,11 @@ export const enUSModules = {
   'todos.error.targetDateInvalid': 'Choose a valid target date.',
   'todos.error.persistenceTitle': 'Planning data could not be saved',
   'todos.error.persistenceRetry': 'Retry saving',
+  'todos.error.taskCapacity': 'The {count}-task limit was reached. Permanently delete a task before adding another.',
+  'todos.error.countdownCapacity': 'The {count}-countdown limit was reached. Remove a countdown before adding another.',
+  'todos.error.recoveryRetry': 'Read saved data again',
+  'todos.error.recoveryDownload': 'Save a copy of the original data',
+  'todos.error.recoveryUnavailable': 'The original data is not readable in this browser right now.',
   'todos.error.storageUnavailable':
     'Local storage is unavailable. Planning data cannot be saved in this browser.',
   'todos.error.invalidJson':
@@ -1122,6 +1127,7 @@ export const enUSModules = {
     'Pin the references you open most often, or clear this view to return to all saved links.',
   'bookmarks.error.persistenceTitle': 'Bookmark data could not be saved',
   'bookmarks.error.persistenceRetry': 'Retry saving',
+  'bookmarks.error.capacity': 'The {count}-bookmark limit was reached. Remove a bookmark before adding another.',
   'bookmarks.error.titleRequired': 'Enter a bookmark title.',
   'bookmarks.error.titleTooLong': 'Keep the title within {count} characters.',
   'bookmarks.error.urlRequired': 'Enter a URL.',

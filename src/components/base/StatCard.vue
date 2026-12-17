@@ -26,14 +26,26 @@ withDefaults(defineProps<Props>(), {
       $slots.media ? 'stat-card--with-media' : '',
     ]"
   >
-    <div v-if="$slots.media" class="stat-card__media" aria-hidden="true">
-      <slot name="media" />
-    </div>
-    <div class="stat-card__copy">
-      <dt class="stat-card__label">{{ label }}</dt>
-      <dd class="stat-card__value">{{ value }}</dd>
-      <p v-if="description" class="stat-card__description">{{ description }}</p>
-    </div>
+    <dl v-if="as === 'li'" class="stat-card__standalone">
+      <dt class="stat-card__label">
+        <span v-if="$slots.media" class="stat-card__media" aria-hidden="true"><slot name="media" /></span>
+        {{ label }}
+      </dt>
+      <dd class="stat-card__value">
+        {{ value }}
+        <span v-if="description" class="stat-card__description">{{ description }}</span>
+      </dd>
+    </dl>
+    <template v-else>
+      <dt class="stat-card__label">
+        <span v-if="$slots.media" class="stat-card__media" aria-hidden="true"><slot name="media" /></span>
+        {{ label }}
+      </dt>
+      <dd class="stat-card__value">
+        {{ value }}
+        <span v-if="description" class="stat-card__description">{{ description }}</span>
+      </dd>
+    </template>
   </component>
 </template>
 
@@ -46,7 +58,7 @@ withDefaults(defineProps<Props>(), {
   padding: var(--space-3);
 }
 
-.stat-card--with-media {
+.stat-card--with-media .stat-card__label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-3);
@@ -57,7 +69,7 @@ withDefaults(defineProps<Props>(), {
   color: var(--color-accent-text);
 }
 
-.stat-card__copy {
+.stat-card__standalone {
   min-width: 0;
 }
 
@@ -102,6 +114,7 @@ withDefaults(defineProps<Props>(), {
 }
 
 .stat-card__description {
+  display: block;
   margin-top: var(--space-2);
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);

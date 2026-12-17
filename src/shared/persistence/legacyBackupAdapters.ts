@@ -22,7 +22,7 @@ import {
   isPlainImportRecord,
   type PortableImportResult,
 } from './portableImportValidation'
-import type { LifeBoardLocale, PortableBackupV1, PortableWeatherLocationV1 } from './types'
+import type { LifeBoardLocale, PortableBackupV1, PortableWeatherLocationV2 } from './types'
 
 export interface LegacyAdapterContext {
   readonly currentLanguage: LifeBoardLocale
@@ -59,7 +59,7 @@ const adaptLegacyBackup = (
     return importFailure('LEGACY_ADAPTER_FAILED', 'weather', '/weather', 'Legacy Weather payload is invalid.')
   }
 
-  let selectedLocation: PortableWeatherLocationV1 | null = null
+  let selectedLocation: PortableWeatherLocationV2 | null = null
   if (input.weather.selectedLocation !== null) {
     const location = mapPortableWeatherLocation(input.weather.selectedLocation, '/weather/selectedLocation', true)
     if (!location.ok) {

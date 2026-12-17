@@ -369,6 +369,7 @@ export const translationKeys = [
   'settings.dialog.factoryResetAcknowledgement',
   'settings.message.backupDownloaded',
   'settings.message.backupDownloadFailed',
+  'settings.message.backupTooLarge',
   'settings.message.backupImported',
   'settings.message.weatherCleared',
   'settings.message.todosCleared',

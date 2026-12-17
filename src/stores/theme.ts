@@ -1,8 +1,9 @@
+import { storageKeys } from '@/shared/persistence/storageKeys'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 import type { ResolvedTheme, ThemeMode } from '@/shared/types/theme'
 
-export const THEME_STORAGE_KEY = 'lifeboard-theme'
+export const THEME_STORAGE_KEY = storageKeys.theme
 
 function getSystemTheme(): ResolvedTheme {
   if (typeof window === 'undefined') {

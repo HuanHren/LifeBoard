@@ -1,3 +1,4 @@
+import { durableLimitMessages, durableLimits } from '@/shared/persistence/durableLimits'
 import type { TranslationKey } from '@/i18n/keys'
 import type { Translator } from '@/i18n/types'
 import {
@@ -7,6 +8,8 @@ import {
 import type { TaskFilter } from '@/modules/todos/types/todos'
 
 const errorKeys: Record<string, TranslationKey> = {
+  [durableLimitMessages.tasks]: 'todos.error.taskCapacity',
+  [durableLimitMessages.countdowns]: 'todos.error.countdownCapacity',
   'Enter a task title.': 'todos.error.titleRequired',
   [`Keep the title within ${TASK_TITLE_MAX_LENGTH} characters.`]:
     'todos.error.titleTooLong',
@@ -43,6 +46,8 @@ export function localizeTodosError(value: string | null, t: Translator) {
   if (key === 'todos.error.labelTooLong') {
     return t(key, { count: TASK_LABEL_MAX_LENGTH })
   }
+  if (key === 'todos.error.taskCapacity') return t(key, { count: durableLimits.tasks })
+  if (key === 'todos.error.countdownCapacity') return t(key, { count: durableLimits.countdowns })
   return t(key)
 }
 

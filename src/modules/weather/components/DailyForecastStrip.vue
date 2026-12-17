@@ -37,14 +37,14 @@ const { locale, t } = useI18n()
     </div>
 
     <div
-      class="mt-4 min-w-0 max-w-full rounded-[var(--radius-lg)] bg-[var(--color-surface-inset)] p-2"
+      class="mt-4 min-w-0 max-w-full border-block border-[var(--color-border-soft)]"
       :aria-label="props.scrollLabel ?? t('weather.daily.scrollLabel')"
     >
-      <ol class="daily-forecast-grid grid min-w-0 max-w-full gap-2">
+      <ol class="daily-forecast-grid grid min-w-0 max-w-full gap-0">
         <li
           v-for="(item, index) in items"
           :key="item.date"
-          class="min-w-0 rounded-[var(--radius-md)] px-4 py-4"
+          class="min-w-0 border-b border-[var(--color-border-soft)] px-4 py-4"
           :class="
             index === 0
               ? 'bg-[var(--color-accent-wash)]'

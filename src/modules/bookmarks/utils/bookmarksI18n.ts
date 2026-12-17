@@ -1,3 +1,4 @@
+import { durableLimitMessages, durableLimits } from '@/shared/persistence/durableLimits'
 import type { TranslationKey } from '@/i18n/keys'
 import type { Translator } from '@/i18n/types'
 import {
@@ -8,6 +9,7 @@ import {
 } from '@/modules/bookmarks/constants/bookmarks'
 
 const errorKeys: Record<string, TranslationKey> = {
+  [durableLimitMessages.bookmarks]: 'bookmarks.error.capacity',
   'Enter a bookmark title.': 'bookmarks.error.titleRequired',
   [`Keep the title within ${BOOKMARK_TITLE_MAX_LENGTH} characters.`]:
     'bookmarks.error.titleTooLong',
@@ -55,5 +57,6 @@ export function localizeBookmarkError(value: string | null, t: Translator) {
   if (key === 'bookmarks.error.noteTooLong') {
     return t(key, { count: BOOKMARK_NOTE_MAX_LENGTH })
   }
+  if (key === 'bookmarks.error.capacity') return t(key, { count: durableLimits.bookmarks })
   return t(key)
 }

@@ -1,3 +1,4 @@
+import { storageKeys } from './storageKeys'
 import {
   BOOKMARKS_PORTABLE_SCHEMA_VERSION,
   DEVELOPMENT_ONLY_STORAGE_KEYS,
@@ -17,7 +18,7 @@ const registryDefinition = [
   {
     id: 'theme-mode',
     owner: 'theme',
-    storageKey: 'lifeboard-theme',
+    storageKey: storageKeys.theme,
     category: 'preference',
     sensitivity: 'public-preference',
     portable: true,
@@ -37,7 +38,7 @@ const registryDefinition = [
   {
     id: 'language',
     owner: 'language',
-    storageKey: 'lifeboard.language',
+    storageKey: storageKeys.language,
     category: 'preference',
     sensitivity: 'public-preference',
     portable: true,
@@ -57,7 +58,7 @@ const registryDefinition = [
   {
     id: 'weather-location',
     owner: 'weather',
-    storageKey: 'lifeboard-weather-location',
+    storageKey: storageKeys.weatherLocation,
     category: 'preference',
     sensitivity: 'personal-data',
     portable: true,
@@ -77,7 +78,7 @@ const registryDefinition = [
   {
     id: 'weather-forecast-cache',
     owner: 'weather',
-    storageKey: 'lifeboard.weather.forecastCache.v1',
+    storageKey: storageKeys.weatherForecastCache,
     category: 'cache',
     sensitivity: 'device-local',
     portable: false,
@@ -97,7 +98,7 @@ const registryDefinition = [
   {
     id: 'weather-favorite-cities',
     owner: 'weather',
-    storageKey: 'lifeboard-weather-favorite-cities',
+    storageKey: storageKeys.weatherFavorites,
     category: 'durable-data',
     sensitivity: 'personal-data',
     portable: true,
@@ -118,7 +119,7 @@ const registryDefinition = [
   {
     id: 'weather-provider',
     owner: 'weather',
-    storageKey: 'lifeboard.weather.provider',
+    storageKey: storageKeys.weatherProvider,
     category: 'preference',
     sensitivity: 'device-local',
     portable: false,
@@ -138,7 +139,7 @@ const registryDefinition = [
   {
     id: 'weather-caiyun-token',
     owner: 'weather',
-    storageKey: 'lifeboard.weather.caiyunToken',
+    storageKey: storageKeys.weatherCaiyunToken,
     category: 'secret',
     sensitivity: 'secret',
     portable: false,
@@ -158,7 +159,7 @@ const registryDefinition = [
   {
     id: 'weather-amap-key',
     owner: 'weather',
-    storageKey: 'lifeboard.weather.amapKey',
+    storageKey: storageKeys.weatherAmapKey,
     category: 'secret',
     sensitivity: 'secret',
     portable: false,
@@ -178,7 +179,7 @@ const registryDefinition = [
   {
     id: 'weather-auto-location-on-home',
     owner: 'weather',
-    storageKey: 'lifeboard.weather.autoLocationOnHome',
+    storageKey: storageKeys.weatherAutoLocationOnHome,
     category: 'preference',
     sensitivity: 'device-local',
     portable: false,
@@ -198,7 +199,7 @@ const registryDefinition = [
   {
     id: 'todos',
     owner: 'todos',
-    storageKey: 'lifeboard.todos',
+    storageKey: storageKeys.todos,
     category: 'durable-data',
     sensitivity: 'personal-data',
     portable: true,
@@ -219,7 +220,7 @@ const registryDefinition = [
   {
     id: 'bookmarks',
     owner: 'bookmarks',
-    storageKey: 'lifeboard.bookmarks',
+    storageKey: storageKeys.bookmarks,
     category: 'durable-data',
     sensitivity: 'personal-data',
     portable: true,
@@ -304,7 +305,7 @@ export const validatePersistenceRegistryDefinition = (
 ): RegistryIntegrityResult => {
   const issues: RegistryIntegrityIssue[] = []
   const ids = new Set<string>()
-  const storageKeys = new Set<string>()
+  const seenStorageKeys = new Set<string>()
 
   if (entries.length !== expectedStorageKeys.length) {
     addIssue(issues, 'registry.entry-count', 'Registry entry count does not match product key count.')
@@ -322,7 +323,7 @@ export const validatePersistenceRegistryDefinition = (
     }
     ids.add(entry.id)
 
-    if (storageKeys.has(entry.storageKey)) {
+    if (seenStorageKeys.has(entry.storageKey)) {
       addIssue(
         issues,
         'registry.duplicate-storage-key',
@@ -330,7 +331,7 @@ export const validatePersistenceRegistryDefinition = (
         entry.id,
       )
     }
-    storageKeys.add(entry.storageKey)
+    seenStorageKeys.add(entry.storageKey)
 
     if (
       typeof runtimeCategory !== 'string' ||
@@ -378,27 +379,27 @@ export const validatePersistenceRegistryDefinition = (
     }
   }
 
-  for (const storageKey of storageKeys) {
+  for (const storageKey of seenStorageKeys) {
     if (!expectedStorageKeys.includes(storageKey)) {
       addIssue(issues, 'registry.unexpected-storage-key', `Unexpected storage key: ${storageKey}.`)
     }
   }
 
-  const language = entries.find((entry) => entry.storageKey === 'lifeboard.language')
+  const language = entries.find((entry) => entry.storageKey === storageKeys.language)
   if (!language || !language.portable || !language.factoryReset) {
     addIssue(issues, 'registry.language-contract', 'Language must be portable and factory-resettable.')
   }
 
   const weatherCache = entries.find(
-    (entry) => entry.storageKey === 'lifeboard.weather.forecastCache.v1',
+    (entry) => entry.storageKey === storageKeys.weatherForecastCache,
   )
   if (!weatherCache || weatherCache.portable || weatherCache.category !== 'cache') {
     addIssue(issues, 'registry.weather-cache-contract', 'Weather forecast cache must be non-portable cache data.')
   }
 
   for (const credentialKey of [
-    'lifeboard.weather.caiyunToken',
-    'lifeboard.weather.amapKey',
+    storageKeys.weatherCaiyunToken,
+    storageKeys.weatherAmapKey,
   ]) {
     const credential = entries.find((entry) => entry.storageKey === credentialKey)
     if (
@@ -412,8 +413,8 @@ export const validatePersistenceRegistryDefinition = (
   }
 
   for (const deviceLocalKey of [
-    'lifeboard.weather.provider',
-    'lifeboard.weather.autoLocationOnHome',
+    storageKeys.weatherProvider,
+    storageKeys.weatherAutoLocationOnHome,
   ]) {
     const deviceLocal = entries.find((entry) => entry.storageKey === deviceLocalKey)
     if (!deviceLocal || deviceLocal.portable || deviceLocal.sensitivity !== 'device-local') {
@@ -426,8 +427,8 @@ export const validatePersistenceRegistryDefinition = (
   }
 
   for (const portableWeatherKey of [
-    'lifeboard-weather-location',
-    'lifeboard-weather-favorite-cities',
+    storageKeys.weatherLocation,
+    storageKeys.weatherFavorites,
   ]) {
     const portableWeather = entries.find((entry) => entry.storageKey === portableWeatherKey)
     if (
@@ -444,7 +445,7 @@ export const validatePersistenceRegistryDefinition = (
   }
 
   for (const debugKey of DEVELOPMENT_ONLY_STORAGE_KEYS) {
-    if (storageKeys.has(debugKey)) {
+    if (seenStorageKeys.has(debugKey)) {
       addIssue(issues, 'registry.development-flag', `Development flag must remain excluded: ${debugKey}.`)
     }
   }

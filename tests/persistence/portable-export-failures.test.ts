@@ -194,7 +194,7 @@ describe('portable export failure handling', () => {
     })
   })
 
-  it('rejects output over 1 MiB without returning a download descriptor', () => {
+  it('rejects output over the portable byte ceiling without returning a download descriptor', () => {
     const result = createExport(createOversizedPortableExportStorage())
     expect(result).toMatchObject({
       ok: false,
