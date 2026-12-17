@@ -9,6 +9,10 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['tests/persistence/**/*.test.ts', 'tests/calendar/**/*.test.ts'],
+    include: [
+      'tests/persistence/**/*.test.ts',
+      'tests/calendar/**/*.test.ts',
+      'tests/weather-effects/**/*.test.ts',
+    ],
   },
 })

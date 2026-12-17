@@ -67,6 +67,19 @@ Tools input is processed in memory and is not persisted. Forecast response data 
 
 Backup files are generated locally. Translation source export contains only static UI text, not user-created content or local data.
 
+## Weather Effects
+
+The Weather page has two distinct modes. **Follow forecast** uses the forecast already displayed to choose a visual scene. **Simulation preview** lets you choose a named preset (such as Few clouds, Torrential rain, Blizzard, or Clear night), adjust intensity, and open **Advanced effects** to tune individual layers. The preview does not change the city, provider, forecast, or stored data. Its water, ice, dust, and snow exist only on the display; the drain and reset controls clear those visual effects.
+
+Sky, cloud layers, particles, rainwater, ice, and lightning are drawn locally with CSS and Canvas, with no bitmap weather backgrounds. Sound is synthesized locally and stays off until you enable it. The motion-quality menu can turn the overlay off. Reduced motion keeps a still weather scene; high-contrast settings retain native content and controls without a decorative overlay.
+
+Browser regression uses a loopback-only, explicitly flagged build and synthetic forecasts. The normal production build does not expose the QA controller:
+
+```bash
+VITE_ENABLE_WEATHER_EFFECTS_QA=true npm run build -- --outDir .qa/weather-effects-ci
+QA_DIST=.qa/weather-effects-ci npm run qa:weather-effects
+```
+
 ## Backup And Restore
 
 Settings can export a JSON backup containing the LifeBoard-owned local data listed above. Import validates the file before replacing current local data. Restore operations use the existing storage formats and roll back if a browser storage write fails.

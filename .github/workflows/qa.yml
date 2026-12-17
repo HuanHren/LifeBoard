@@ -77,6 +77,14 @@ jobs:
       - name: Route accessibility QA
         run: npm run qa:a11y:routes:ci
 
+      - name: Procedural weather browser regression
+        env:
+          VITE_ENABLE_WEATHER_EFFECTS_QA: 'true'
+          QA_DIST: .qa/weather-effects-ci
+        run: |
+          npm run build -- --outDir "$QA_DIST"
+          npm run qa:weather-effects
+
       - name: Write route accessibility summary
         if: always() && steps.install-dependencies.outcome == 'success'
         run: npm run qa:a11y:routes:json:file

@@ -130,6 +130,7 @@ const details = computed<WeatherDetailItem[]>(() => {
         :key="item.id"
         :helper="item.helper"
         :label="item.label"
+        :data-weather-collider="`detail-${item.id}`"
         :tone="item.tone"
         :value="item.value"
       />

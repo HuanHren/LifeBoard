@@ -12,7 +12,7 @@ type AtmosphereLayer = 'base' | 'depth' | 'foreground'
 export type BaseArtworkReadiness = 'loaded' | 'failed' | 'absent'
 
 type ArtworkInput = {
-  props: Readonly<{ atmosphere: WeatherAtmosphere; visual?: ResolvedWeatherVisual }>
+  props: Readonly<{ atmosphere: WeatherAtmosphere; visual?: ResolvedWeatherVisual; proceduralArtwork?: boolean }>
   baseImageRef: Readonly<ShallowRef<HTMLImageElement | null>>
   assetSet: ComputedRef<WeatherAtmosphereAssetSet>
   configDrivenRenderPlan: ComputedRef<ConfigDrivenWeatherScenePlan | null>
@@ -36,6 +36,8 @@ export function useAtmosphereArtwork({
     Boolean(assetSet.value.base),
   )
   const resolvedBase = computed(() => {
+    if (props.proceduralArtwork) return null
+
     if (configDrivenRenderPlan.value) {
       return {
         desktop: configDrivenRenderPlan.value.asset.desktop,
@@ -94,10 +96,10 @@ export function useAtmosphereArtwork({
     },
   )
   const depthSource = computed(() =>
-    props.visual ? undefined : assetSet.value.depth,
+    props.proceduralArtwork || props.visual ? undefined : assetSet.value.depth,
   )
   const foregroundSource = computed(() =>
-    props.visual ? undefined : assetSet.value.foreground,
+    props.proceduralArtwork || props.visual ? undefined : assetSet.value.foreground,
   )
   const hasBaseAsset = computed(
     () => Boolean(baseFallbackSource.value) && !failedLayers.value.has('base'),

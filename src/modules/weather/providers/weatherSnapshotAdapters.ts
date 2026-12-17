@@ -14,6 +14,7 @@ import { getWeatherCondition } from '@/modules/weather/utils/weatherCodes'
 
 interface LegacyCompatibilityExtension {
   compatibilityKind: 'legacy-weather-snapshot'
+  precipIntervalSeconds?: number
   alerts: WeatherSnapshot['alerts']
   advice: WeatherSnapshot['advice']
   providerCapabilities: WeatherSnapshot['providerCapabilities']
@@ -201,6 +202,9 @@ export function adaptLegacyWeatherSnapshot(
     },
     extensions: {
       compatibilityKind: 'legacy-weather-snapshot',
+      ...(snapshot.provider === 'openMeteo' && typeof snapshot.current.precipIntervalSeconds === 'number'
+        ? { precipIntervalSeconds: snapshot.current.precipIntervalSeconds }
+        : {}),
       alerts: snapshot.alerts.map((alert) => ({ ...alert })),
       advice: {
         items: snapshot.advice.items.map((item) => ({ ...item })),
@@ -272,6 +276,11 @@ export function adaptProviderSnapshotForDisplay(
   const compatibility = isLegacyCompatibilityExtension(snapshot.extensions)
     ? snapshot.extensions
     : null
+  const condition = legacyCondition(snapshot.current.condition)
+  const providerCode = snapshot.current.condition.providerCode
+  const originalCode = snapshot.provider === 'openMeteo' && /^-?[0-9]+$/.test(providerCode)
+    ? Number(providerCode)
+    : condition.code
 
   return {
     provider: snapshot.provider,
@@ -285,6 +294,14 @@ export function adaptProviderSnapshotForDisplay(
       apparentTemperature: snapshot.current.apparentTemperatureC ?? null,
       relativeHumidity: snapshot.current.humidityPercent ?? null,
       precipitation: snapshot.current.precipitationMm ?? null,
+      ...(snapshot.provider === 'openMeteo' &&
+          typeof compatibility?.precipIntervalSeconds === 'number' &&
+          Number.isFinite(compatibility.precipIntervalSeconds) && compatibility.precipIntervalSeconds > 0
+        ? { precipIntervalSeconds: compatibility.precipIntervalSeconds }
+        : {}),
+      ...(Number.isSafeInteger(originalCode) && originalCode !== condition.code
+        ? { effectConditionCode: originalCode }
+        : {}),
       rain: snapshot.current.rainMm ?? null,
       showers: snapshot.current.showersMm ?? null,
       snowfall: snapshot.current.snowfallCm ?? null,
@@ -296,7 +313,7 @@ export function adaptProviderSnapshotForDisplay(
       pressure: snapshot.current.pressureHpa ?? null,
       visibility: snapshot.current.visibilityKm ?? null,
       isDay: deriveIsDay(snapshot),
-      condition: legacyCondition(snapshot.current.condition),
+      condition,
     },
     hourly: snapshot.hourly.map((item) => ({
       time: item.time,

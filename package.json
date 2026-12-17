@@ -23,6 +23,7 @@
     "qa:a11y:routes:json:file": "node scripts/qa-route-a11y.mjs --json --output .qa/route-a11y-summary.json",
     "qa:screenshots": "node scripts/qa-route-screenshots.mjs",
     "qa:screenshots:ci": "node scripts/qa-route-screenshots.mjs --ci",
+    "qa:weather-effects": "node scripts/qa-weather-effects.mjs",
     "qa:weather-w4": "node scripts/qa-weather-w4.mjs",
     "qa:weather-w5": "node scripts/qa-weather-w5.mjs",
     "qa:weather-display-hotfix": "node scripts/qa-weather-display-hotfix.mjs",

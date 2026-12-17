@@ -25,6 +25,8 @@ interface Props {
   visual?: ResolvedWeatherVisual
   visualState?: 'stable' | 'outgoing' | 'incoming'
   weather?: WeatherSnapshot
+  proceduralArtwork?: boolean
+  skyTone?: 'day' | 'night' | 'storm'
 }
 
 const props = defineProps<Props>()
@@ -76,6 +78,7 @@ const pixiVisualKey = computed<PixiWeatherVisualKey | null>(() => {
 })
 const localReferenceRequestKey = computed(() => {
   if (
+    props.proceduralArtwork ||
     !props.visual ||
     props.visual.effectGroup === 'unknown' ||
     prefersReducedMotion.value ||
@@ -90,6 +93,7 @@ const localReferenceRequestKey = computed(() => {
 })
 const vendorWeatherRequestKey = computed(() => {
   if (
+    props.proceduralArtwork ||
     !props.visual ||
     props.visual.effectGroup === 'unknown' ||
     prefersReducedMotion.value ||
@@ -105,7 +109,7 @@ const referenceScene = computed<PixiWeatherReferenceScene | null>(
 )
 const shouldEnablePixi = computed(
   () =>
-    props.visualState !== 'outgoing' && !forcedColors.value && !prefersReducedMotion.value &&
+    !props.proceduralArtwork && props.visualState !== 'outgoing' && !forcedColors.value && !prefersReducedMotion.value &&
     baseFormatState.value !== 'visual-fallback' &&
     (
       (configDrivenRenderPlan.value !== null && loadedBaseImage.value !== null) ||
@@ -114,6 +118,8 @@ const shouldEnablePixi = computed(
     ),
 )
 const assetOrigin = computed(() => {
+  if (props.proceduralArtwork) return 'procedural'
+
   if (configDrivenRenderPlan.value) {
     return 'config-driven'
   }
@@ -300,6 +306,8 @@ onScopeDispose(() => { localReferenceRequestId += 1; vendorWeatherRequestId += 1
       `weather-atmosphere--motion-${motionPreset}`,
     ]"
     :data-atmosphere="atmosphere"
+    :data-weather-artwork="proceduralArtwork ? 'procedural' : undefined"
+    :data-procedural-sky="skyTone"
     :data-weather-asset-origin="assetOrigin"
     :data-effect-group="visual?.effectGroup ?? 'legacy'"
     :data-fallback-reason="visual?.fallbackReason ?? 'registered'"
@@ -326,7 +334,7 @@ onScopeDispose(() => { localReferenceRequestId += 1; vendorWeatherRequestId += 1
     <span class="weather-atmosphere__highlight" />
 
     <picture
-      v-if="hasBaseAsset"
+      v-if="!proceduralArtwork && hasBaseAsset"
       class="weather-atmosphere__asset weather-atmosphere__asset--base"
     >
       <source
@@ -375,7 +383,7 @@ onScopeDispose(() => { localReferenceRequestId += 1; vendorWeatherRequestId += 1
     </picture>
 
     <WeatherPixiLayer
-      v-if="configDrivenRenderPlan || pixiVisualKey || referenceScene"
+      v-if="!proceduralArtwork && (configDrivenRenderPlan || pixiVisualKey || referenceScene)"
       :enabled="shouldEnablePixi"
       :image-element="loadedBaseImage"
       :reference-scene="referenceScene"
@@ -386,7 +394,7 @@ onScopeDispose(() => { localReferenceRequestId += 1; vendorWeatherRequestId += 1
     />
 
     <picture
-      v-if="hasDepthAsset"
+      v-if="!proceduralArtwork && hasDepthAsset"
       class="weather-atmosphere__asset weather-atmosphere__asset--depth"
     >
       <source
@@ -415,7 +423,7 @@ onScopeDispose(() => { localReferenceRequestId += 1; vendorWeatherRequestId += 1
     </picture>
 
     <picture
-      v-if="hasForegroundAsset"
+      v-if="!proceduralArtwork && hasForegroundAsset"
       class="weather-atmosphere__asset weather-atmosphere__asset--foreground"
     >
       <source
@@ -446,7 +454,7 @@ onScopeDispose(() => { localReferenceRequestId += 1; vendorWeatherRequestId += 1
     </picture>
 
     <span class="weather-atmosphere__detail" />
-    <span class="weather-atmosphere__precipitation" />
+    <span v-if="!proceduralArtwork" class="weather-atmosphere__precipitation" />
     <span class="weather-atmosphere__contrast" />
   </div>
 </template>

@@ -44,6 +44,7 @@ const { locale, t } = useI18n()
         <li
           v-for="(item, index) in items"
           :key="item.date"
+          :data-weather-collider="`daily-${index}`"
           class="min-w-0 border-b border-[var(--color-border-soft)] px-4 py-4"
           :class="
             index === 0

@@ -14,6 +14,7 @@ interface SceneInput {
   atmosphere: WeatherAtmosphere
   solarPhase?: WeatherSolarPhaseResult
   weather?: WeatherSnapshot
+  proceduralArtwork?: boolean
 }
 
 export function useAtmosphereScene(props: Readonly<SceneInput>) {
@@ -45,7 +46,7 @@ export function useAtmosphereScene(props: Readonly<SceneInput>) {
     return 'high'
   })
   const configDrivenScene = computed(() => {
-    if (!props.weather || !props.solarPhase) {
+    if (props.proceduralArtwork || !props.weather || !props.solarPhase) {
       return null
     }
 

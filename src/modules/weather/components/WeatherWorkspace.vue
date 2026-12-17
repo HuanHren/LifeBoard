@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
@@ -20,12 +20,14 @@ import WeatherProviderNotice from '@/modules/weather/components/WeatherProviderN
 import WeatherRecoveryNotice from '@/modules/weather/components/WeatherRecoveryNotice.vue'
 import XiaomiExtendedWeatherRegion from '@/modules/weather/components/XiaomiExtendedWeatherRegion.vue'
 import { COMPACT_DAILY_FORECAST_LENGTH } from '@/modules/weather/constants/weather'
+import WeatherEffectManager from '@/modules/weather/effects/WeatherEffectManager.vue'
 import { buildXiaomiExtendedWeatherViewModel } from '@/modules/weather/extended/xiaomiExtendedWeatherAdapters'
 import { useWeatherStore } from '@/modules/weather/stores/weather'
 import { formatLocationName } from '@/modules/weather/utils/weatherFormatting'
 import { resolveWeatherAlertStatus } from '@/modules/weather/utils/weatherAlerts'
 import { localizeWeatherError } from '@/modules/weather/utils/weatherI18n'
 
+const skyTone = shallowRef<'day' | 'night' | 'storm'>()
 const weatherStore = useWeatherStore()
 const router = useRouter()
 const { locale, t } = useI18n()
@@ -89,7 +91,10 @@ watch(locale, setLocale, { immediate: true })
 </script>
 
 <template>
-  <div class="flex min-w-0 max-w-full flex-col gap-6 pb-[var(--mobile-nav-clearance)] lg:pb-0">
+  <div
+    class="relative isolate flex min-w-0 max-w-full flex-col gap-6 pb-[var(--mobile-nav-clearance)] lg:pb-0"
+    data-weather-effects-region
+  >
     <header class="flex min-w-0 max-w-full flex-col gap-4 border-b border-[var(--color-border-soft)] pb-[var(--space-4)] lg:flex-row lg:items-end lg:justify-between">
       <div class="min-w-0 max-w-3xl space-y-3">
         <p class="text-sm font-medium text-[var(--color-text-secondary)]">
@@ -119,6 +124,8 @@ watch(locale, setLocale, { immediate: true })
       </div>
     </header>
 
+    <WeatherEffectManager :forecast="weather" @sky-tone="skyTone = $event" />
+
     <div v-if="!weather" class="order-1">
       <WeatherProviderNotice
         :availability-reason="providerAvailability.available ? undefined : providerAvailability.reason"
@@ -132,6 +139,7 @@ watch(locale, setLocale, { immediate: true })
       v-if="!weather && !selectedLocation && forecastStatus === 'idle'"
       :class="weather ? 'order-2' : 'order-3'"
       aria-labelledby="weather-setup-title"
+      data-weather-collider="city-setup"
     >
       <h2 id="weather-setup-title" class="sr-only">
         {{ t('weather.state.setupTitle') }}
@@ -148,6 +156,7 @@ watch(locale, setLocale, { immediate: true })
       v-else-if="!weather && selectedLocation && provider === 'caiyun' && !hasCaiyunToken && forecastStatus === 'idle'"
       :class="weather ? 'order-2' : 'order-3'"
       aria-labelledby="weather-provider-setup-title"
+      data-weather-collider="provider-setup"
     >
       <h2 id="weather-provider-setup-title" class="sr-only">
         {{ t('weather.state.providerSetupTitle') }}
@@ -173,6 +182,7 @@ watch(locale, setLocale, { immediate: true })
       v-else-if="!weather && forecastStatus === 'error'"
       :class="weather ? 'order-2' : 'order-3'"
       aria-labelledby="weather-error-title"
+      data-weather-collider="forecast-error"
     >
       <h2 id="weather-error-title" class="sr-only">
         {{ t('weather.state.errorTitle') }}
@@ -196,9 +206,11 @@ watch(locale, setLocale, { immediate: true })
       <WeatherHero
         :air-quality="displayAirQuality"
         :weather="weather"
+        :sky-tone="skyTone"
+        procedural-artwork
       />
       <div class="grid min-w-0 max-w-full gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-        <WeatherAdvicePanel :advice="weather.advice" />
+        <WeatherAdvicePanel :advice="weather.advice" data-weather-collider="advice" />
         <div class="min-w-0 max-w-full space-y-3">
           <WeatherRecoveryNotice
             :cached-at="forecastCacheUpdatedAt"
@@ -221,6 +233,7 @@ watch(locale, setLocale, { immediate: true })
         v-if="weather.providerCapabilities?.alerts !== false"
         :alerts="weather.alerts"
         :status="weatherAlertStatus"
+        data-weather-collider="alert"
       />
     </div>
 
@@ -260,6 +273,7 @@ watch(locale, setLocale, { immediate: true })
           :air-quality="displayAirQuality"
           :error="displayAirQualityError"
           :status="displayAirQualityStatus"
+          data-weather-collider="air-quality"
           @retry="retryAirQuality"
         />
       </div>
@@ -270,6 +284,7 @@ watch(locale, setLocale, { immediate: true })
           :provider="servingProvider ?? weather.provider"
           :short-term="weather.shortTermPrecipitation"
           :units="weather.units"
+          data-weather-collider="short-term"
         />
         <PrecipitationTimeline :items="weather.hourly" :units="weather.units" />
       </div>

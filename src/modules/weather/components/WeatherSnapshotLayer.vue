@@ -17,6 +17,8 @@ import { localizeWeatherCondition } from '@/modules/weather/utils/weatherI18n'
 interface Props {
   snapshot: WeatherVisualSnapshot
   active?: boolean
+  proceduralArtwork?: boolean
+  skyTone?: 'day' | 'night' | 'storm'
   lightingResult?: WeatherLighting
   solarPhaseResult?: WeatherSolarPhaseResult
   visualState: 'stable' | 'outgoing' | 'incoming'
@@ -154,6 +156,7 @@ const effectiveLighting = computed(
     class="weather-snapshot-layer"
     :aria-hidden="active ? undefined : 'true'"
     :data-atmosphere="snapshot.atmosphere"
+    :data-procedural-sky="skyTone"
     :data-content-tone="snapshot.visual.contentTone"
     :data-solar-phase="effectiveSolarPhase.phase"
     :data-solar-phase-source="effectiveSolarPhase.source"
@@ -163,6 +166,8 @@ const effectiveLighting = computed(
       :atmosphere="snapshot.atmosphere"
       :lighting="effectiveLighting"
       :solar-phase="effectiveSolarPhase"
+      :procedural-artwork="proceduralArtwork"
+      :sky-tone="skyTone"
       :visual="snapshot.visual"
       :visual-state="visualState"
       :weather="snapshot.weather"
@@ -316,6 +321,32 @@ const effectiveLighting = computed(
 
 .weather-snapshot-layer:is([data-atmosphere='overcast'], [data-atmosphere='fog-haze'], [data-atmosphere='snow']) .weather-snapshot-layer__content {
   --weather-reading: oklch(0.962 0.012 86);
+}
+
+@media (forced-colors: none) {
+  .weather-snapshot-layer[data-procedural-sky='day'] {
+    --weather-hero-text: #172b33;
+    --weather-hero-muted: #344f58;
+    --weather-hero-subtle: #446773;
+  }
+
+  .weather-snapshot-layer:is([data-procedural-sky='night'], [data-procedural-sky='storm']) {
+    --weather-hero-text: #f0f7fc;
+    --weather-hero-muted: #c8dfef;
+    --weather-hero-subtle: #b6d0e4;
+  }
+
+  .weather-snapshot-layer[data-procedural-sky='day'] .weather-snapshot-layer__content {
+    --weather-reading: #e7f1f4;
+  }
+
+  .weather-snapshot-layer[data-procedural-sky='night'] .weather-snapshot-layer__content {
+    --weather-reading: #15253b;
+  }
+
+  .weather-snapshot-layer[data-procedural-sky='storm'] .weather-snapshot-layer__content {
+    --weather-reading: #243847;
+  }
 }
 
 @media (max-width: 43rem) {

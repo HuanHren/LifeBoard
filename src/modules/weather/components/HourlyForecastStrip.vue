@@ -42,6 +42,7 @@ function hasExtraMetrics(item: HourlyForecastItem) {
     <div
       class="forecast-scroll mt-4 min-w-0 max-w-full overflow-x-auto border-block border-[var(--color-border-soft)] focus-visible:outline-offset-4"
       :aria-label="t('weather.hourly.scrollLabel')"
+      data-weather-collider="hourly-strip"
       tabindex="0"
     >
       <ol class="flex w-max snap-x snap-proximity gap-2">

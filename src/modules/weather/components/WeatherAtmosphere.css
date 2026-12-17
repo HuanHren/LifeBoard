@@ -1,3 +1,22 @@
+.weather-atmosphere[data-weather-artwork='procedural'] :where(span, picture, img) {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+/* Readable CSS-only scenery when Canvas is disabled, paused or unavailable. */
+.weather-atmosphere[data-weather-artwork='procedural']:is([data-procedural-sky='night'], [data-timeline='night']:not([data-procedural-sky])) .weather-atmosphere__detail {
+  inset: 8% 13% auto auto;
+  width: clamp(9rem, 30vw, 24rem);
+  aspect-ratio: 1.75;
+  opacity: 0.82;
+  background:
+    radial-gradient(circle at 66% 24%, #e6effc 0 2.2%, #c8deff58 2.5% 4%, transparent 17%),
+    radial-gradient(circle at 24% 15%, #eff4fb 0 0.35%, transparent 0.8%),
+    radial-gradient(circle at 50% 42%, #b9dbf5 0 0.35%, transparent 0.75%),
+    radial-gradient(circle at 82% 55%, #eff4fb 0 0.3%, transparent 0.7%),
+    radial-gradient(circle at 35% 67%, #eff4fb 0 0.4%, transparent 0.68%);
+}
+
 .weather-atmosphere {
   --weather-sky-start: var(--color-surface-raised);
   --weather-sky-end: var(--color-surface);
@@ -73,6 +92,22 @@
         var(--color-surface)
       )
     );
+}
+
+.weather-atmosphere[data-weather-artwork='procedural'][data-procedural-sky='day'] {
+  --weather-sky-start: #d6edf7;
+  --weather-sky-end: #eaf2ee;
+  --weather-night-depth: 0 !important;
+}
+
+.weather-atmosphere[data-weather-artwork='procedural'][data-procedural-sky='night'] {
+  --weather-sky-start: #102137;
+  --weather-sky-end: #2c4666;
+}
+
+.weather-atmosphere[data-weather-artwork='procedural'][data-procedural-sky='storm'] {
+  --weather-sky-start: #253a4c;
+  --weather-sky-end: #496575;
 }
 
 .weather-atmosphere__wash,
@@ -634,7 +669,26 @@
 }
 
 @media (forced-colors: active) {
-  .weather-atmosphere {
+  .weather-atmosphere[data-weather-artwork='procedural'] :where(span, picture, img) {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+/* Readable CSS-only scenery when Canvas is disabled, paused or unavailable. */
+.weather-atmosphere[data-weather-artwork='procedural']:is([data-procedural-sky='night'], [data-timeline='night']:not([data-procedural-sky])) .weather-atmosphere__detail {
+  inset: 8% 13% auto auto;
+  width: clamp(9rem, 30vw, 24rem);
+  aspect-ratio: 1.75;
+  opacity: 0.82;
+  background:
+    radial-gradient(circle at 66% 24%, #e6effc 0 2.2%, #c8deff58 2.5% 4%, transparent 17%),
+    radial-gradient(circle at 24% 15%, #eff4fb 0 0.35%, transparent 0.8%),
+    radial-gradient(circle at 50% 42%, #b9dbf5 0 0.35%, transparent 0.75%),
+    radial-gradient(circle at 82% 55%, #eff4fb 0 0.3%, transparent 0.7%),
+    radial-gradient(circle at 35% 67%, #eff4fb 0 0.4%, transparent 0.68%);
+}
+
+.weather-atmosphere {
     background: ButtonFace;
   }
 

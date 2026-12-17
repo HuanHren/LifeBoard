@@ -13,6 +13,8 @@ import { createWeatherVisualSnapshot } from '@/modules/weather/utils/weatherVisu
 interface Props {
   weather: WeatherSnapshot
   airQuality?: AirQualitySnapshot | null
+  proceduralArtwork?: boolean
+  skyTone?: 'day' | 'night' | 'storm'
 }
 
 const props = defineProps<Props>()
@@ -62,7 +64,9 @@ watch(announcementSerial, () => {
   <section
     class="weather-hero relative isolate overflow-hidden rounded-[var(--radius-lg)] border border-[var(--weather-hero-border)]"
     aria-labelledby="weather-hero-title"
+    data-weather-collider="hero"
     :data-atmosphere="heroAtmosphere"
+    :data-procedural-sky="skyTone"
     :data-phase="phase"
     :data-reduced-motion="shouldSwapImmediately ? 'true' : 'false'"
     :data-solar-phase="solarPhaseResult.phase"
@@ -86,6 +90,8 @@ watch(announcementSerial, () => {
         active
         :lighting-result="activeLighting"
         :snapshot="currentSnapshot"
+        :procedural-artwork="proceduralArtwork"
+        :sky-tone="skyTone"
         :solar-phase-result="solarPhaseResult"
         visual-state="stable"
       />
@@ -96,6 +102,8 @@ watch(announcementSerial, () => {
         active
         class="weather-hero__layer weather-hero__layer--outgoing"
         :snapshot="outgoingSnapshot"
+        :procedural-artwork="proceduralArtwork"
+        :sky-tone="skyTone"
         visual-state="outgoing"
       />
 
@@ -105,6 +113,8 @@ watch(announcementSerial, () => {
         :active="false"
         class="weather-hero__layer weather-hero__layer--incoming"
         :snapshot="incomingSnapshot"
+        :procedural-artwork="proceduralArtwork"
+        :sky-tone="skyTone"
         visual-state="incoming"
         @base-artwork-ready="markIncomingArtworkReady"
       />
@@ -170,6 +180,24 @@ watch(announcementSerial, () => {
   --weather-hero-text: oklch(24% 0.024 136);
   --weather-hero-control-bg: oklch(100% 0 0 / 48%);
   --weather-hero-control-border: oklch(47% 0.036 138 / 26%);
+}
+
+@media (forced-colors: none) {
+  .weather-hero[data-procedural-sky='day'] {
+    --weather-hero-text: #172b33;
+    --weather-hero-border: #a5bdc5;
+    --weather-hero-control-bg: #e7f1f4;
+    --weather-hero-control-hover: #345d6a;
+    --weather-hero-control-hover-bg: #d7e9ef;
+  }
+
+  .weather-hero:is([data-procedural-sky='night'], [data-procedural-sky='storm']) {
+    --weather-hero-text: #f0f7fc;
+    --weather-hero-border: #637f99;
+    --weather-hero-control-bg: #273d58;
+    --weather-hero-control-hover: #96c4dc;
+    --weather-hero-control-hover-bg: #304e70;
+  }
 }
 
 .weather-hero__viewport {

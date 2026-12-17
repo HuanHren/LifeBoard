@@ -164,6 +164,9 @@ export function normalizeWeatherForecast(
     apparentTemperature: response.current.apparent_temperature,
     relativeHumidity: response.current.relative_humidity_2m,
     precipitation: response.current.precipitation,
+    ...(Number.isFinite(response.current.interval) && response.current.interval > 0
+      ? { precipIntervalSeconds: response.current.interval }
+      : {}),
     rain: response.current.rain,
     showers: response.current.showers,
     snowfall: response.current.snowfall,

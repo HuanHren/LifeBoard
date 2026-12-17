@@ -57,6 +57,10 @@ export interface CurrentConditions {
   apparentTemperature: number | null
   relativeHumidity: number | null
   precipitation: number | null
+  /** Raw provider accumulation window in seconds, when documented. */
+  precipIntervalSeconds?: number
+  /** Original current WMO code used only for effect classification. */
+  effectConditionCode?: number
   rain: number | null
   showers: number | null
   snowfall: number | null
