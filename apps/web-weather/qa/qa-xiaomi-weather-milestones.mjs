@@ -8,11 +8,14 @@ import { preview } from 'vite'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const m0 = process.env.QA_M0_BASELINE === '1'
+const c = process.env.QA_MILESTONE_C1_C2 === '1'
+const record = c && process.env.QA_MILESTONE_VIDEO === '1'
+const motionCount = c ? 6 : 4, motionStep = c ? 200 : 250
 const outDir = path.resolve(root, process.env.QA_DIST || 'dist')
 const tag = process.env.QA_MILESTONE_EVIDENCE_TAG || ''
 assert.match(tag, /^[a-z0-9-]{0,36}$/)
-const evidence = path.join(root, '.qa', (m0 ? 'xiaomi-weather-m0' : 'xiaomi-weather-m5') + (tag ? '-' + tag : ''))
-const viewports = [[390, 844], [430, 932], [768, 1024], [1440, 900], [1920, 1080]]
+const evidence = path.join(root, '.qa', (m0 ? 'xiaomi-weather-m0' : c ? 'xiaomi-weather-c1-c2' : 'xiaomi-weather-m5') + (tag ? '-' + tag : ''))
+const viewports = c ? [[390, 844], [1440, 900]] : [[390, 844], [430, 932], [768, 1024], [1440, 900], [1920, 1080]]
 const scenes = [
   { id: 'cool-night-rain', palette: 'night-rain', temperature: 3, code: 61, hour: 21, rain: 4.8, clouds: 88, visibility: 6000, animated: true },
   { id: 'warm-night-haze', palette: 'night-haze', temperature: 4, code: 45, hour: 20, rain: 0, clouds: 57, visibility: 950, animated: true },
@@ -45,8 +48,8 @@ function forecast(s) {
     hourly: { time: hourly, ...vectors(hourly, { temperature_2m: i => s.temperature + i % 4,
       apparent_temperature: s.temperature - 1, precipitation_probability: precipitation ? 75 : 2, precipitation,
       weather_code: s.code, wind_speed_10m: 11, wind_gusts_10m: 19, uv_index: day ? 2 : 0, is_day: day }) },
-    daily: { time: days, ...vectors(days, { temperature_2m_max: i => s.temperature + 4 + i % 3,
-      temperature_2m_min: i => s.temperature - 3 + i % 2, apparent_temperature_max: s.temperature + 4,
+    daily: { time: days, ...vectors(days, { temperature_2m_max: i => c && i === 0 ? 5 : s.temperature + 4 + i % 3,
+      temperature_2m_min: i => c && i === 0 ? 4 : s.temperature - 3 + i % 2, apparent_temperature_max: s.temperature + 4,
       apparent_temperature_min: s.temperature - 3, weather_code: s.code, precipitation_sum: precipitation,
       precipitation_probability_max: precipitation ? 82 : 3, wind_speed_10m_max: 15,
       wind_direction_10m_dominant: 150, wind_gusts_10m_max: 20, uv_index_max: 3 }),
@@ -88,7 +91,7 @@ async function xiaomiNightHazeFixture() {
   return { ok: true, provider: 'xiaomi', operation: 'all', data, meta: { receivedAt: stamp, upstreamStatus: 200, capabilities } }
 }
 
-async function prepare(browser, origin, [width, height], scene) {
+async function prepare(browser, origin, [width, height], scene, dir) {
   // WMO 45 is true fog; the exact warm night haze case uses sanitized Xiaomi code 53 in M5.
   const xiaomi = !m0 && scene.id === 'warm-night-haze'
   const vendor = xiaomi ? await xiaomiNightHazeFixture() : null
@@ -96,12 +99,21 @@ async function prepare(browser, origin, [width, height], scene) {
   const savedCity = xiaomi ? { ...city, name: 'Milestone Haze Fixture', countryCode: 'CN', country: 'China',
     latitude: 31.23, longitude: 121.47, timezone: 'Asia/Shanghai', providerLocationIds: { xiaomi: 'sanitized-location-key' } } : checkLongCity ? { ...city, name: longCity } : city
   const context = await browser.newContext({ locale: xiaomi ? 'zh-CN' : 'en-US', timezoneId: xiaomi ? 'Asia/Shanghai' : 'UTC', viewport: { width, height },
-    isMobile: width < 768, hasTouch: width < 768, deviceScaleFactor: 1, reducedMotion: 'no-preference', serviceWorkers: 'block' })
+    isMobile: width < 768, hasTouch: width < 768, deviceScaleFactor: 1, reducedMotion: 'no-preference', serviceWorkers: 'block',
+    ...(record && width === 390 && scene.id === 'cool-night-rain' ? { recordVideo: { dir, size: { width, height } } } : {}) })
   const trace = { forecast: 0, xiaomi: 0, air: 0, rejected: [], sockets: 0, childProvider: 0, errors: [] }
   await context.addInitScript(({ savedCity, xiaomi }) => {
     window.__milestoneGpsCalls = 0
     window.__milestoneUnpromptedAudio = 0
     if (window !== top) {
+      if (PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
+        window.__milestoneLayoutShifts = []
+        new PerformanceObserver(list => {
+          for (const event of list.getEntries()) window.__milestoneLayoutShifts.push({
+            at: event.startTime, score: event.value, recentInput: event.hadRecentInput,
+          })
+        }).observe({ type: 'layout-shift', buffered: true })
+      }
       window.addEventListener('message', event => {
         if (event.source === window.parent && event.origin === location.origin &&
             event.data?.type === 'state' && event.data.state?.observation) {
@@ -202,17 +214,16 @@ async function snapshot(page, child, dir, filename) {
 }
 
 async function motionSamples(child) {
-  return child.evaluate(async () => {
+  return child.evaluate(async ({ count, step }) => {
     const start = performance.now(), rows = []
-    for (let index = 0; index < 4; index++) {
-      if (index) await new Promise(resolve => setTimeout(resolve, Math.max(0, start + index * 250 - performance.now())))
-      const stage = document.querySelector('[data-qa="react-weather-scene"]')
-      const animations = (stage?.getAnimations({ subtree: true }) || []).filter(animation => animation.playState === 'running')
+    for (let index = 0; index < count; index++) {
+      if (index) await new Promise(resolve => setTimeout(resolve, Math.max(0, start + index * step - performance.now())))
+      const animations = (document.querySelector('.wx-cloud-deck')?.getAnimations({ subtree: true }) || []).filter(animation => animation.playState === 'running')
         .map(animation => Math.round(Number(animation.currentTime) || 0))
       rows.push({ atMs: Math.round(performance.now() - start), paints: { ...window.__milestoneWeatherFrames }, animations })
     }
     return rows
-  })
+  }, { count: motionCount, step: motionStep })
 }
 
 async function sampleContact(child, mustPaint) {
@@ -248,6 +259,72 @@ async function sampleContact(child, mustPaint) {
 async function placeScroll(child, top) {
   await child.evaluate(y => window.scrollTo({ top: y, behavior: 'instant' }), top)
   await child.waitForFunction(y => Math.abs(y - scrollY) <= 2, top)
+}
+
+async function pixelContinuity(child, screenshotPath) {
+  const png = (await readFile(screenshotPath)).toString('base64')
+  return child.evaluate(async encoded => {
+    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+    context.drawImage(bitmap, 0, 0)
+    const samples = context.getImageData(0, 0, bitmap.width, bitmap.height).data
+    const width = bitmap.width, height = bitmap.height
+    const luminance = (x, y) => {
+      const i = (y * width + x) * 4
+      return .2126 * samples[i] + .7152 * samples[i + 1] + .0722 * samples[i + 2]
+    }
+    const pane = document.querySelector('.wx-hero-motion.wx-hero-protect')
+    const cloud = document.querySelector('.wx-cloud-deck')
+    const bank = document.querySelector('.wx-bank-window')
+    const hero = pane.getBoundingClientRect()
+    const scrim = getComputedStyle(pane, '::before')
+    const bankStyle = getComputedStyle(bank)
+    const mean = values => Math.round(100 * values.reduce((sum, n) => sum + n, 0) / values.length) / 100
+    const section = (from, to) => Array.from({ length: to - from }, (_, i) => from + i)
+    // Right-side samples avoid the left-aligned text. Report the entire local
+    // curve and maximum step rather than assuming all contrast is a seam.
+    const center = Math.round(width * (300 / 390))
+    const ys = section(Math.round(height * .285), Math.round(height * .375))
+    const columns = section(center - 15, center + 16).map(x => ({ x, yMean: mean(ys.map(y => luminance(x, y))) }))
+    const edges = columns.slice(1).map(({ x, yMean }, i) => ({ x, step: Math.round(100 * Math.abs(yMean - columns[i].yMean)) / 100 }))
+    const sky = section(Math.round(width * .64), Math.round(width * .92)).flatMap(x =>
+      [0.12, .18, .24, .30, .36].map(ratio => luminance(x, Math.round(height * ratio)))).sort((a, b) => a - b)
+    const q = p => Math.round(100 * sky[Math.floor((sky.length - 1) * p)]) / 100
+    const channelStep = x => mean(ys.flatMap(y => [0, 1, 2].map(channel => {
+      const offset = (y * width + x) * 4 + channel
+      return Math.abs(samples[offset] - samples[offset - 4])
+    })))
+    const channelSeamAtX300 = width === 390 ? channelStep(300) : null
+    return { center, columns, channelSeamAtX300, maxStep: edges.reduce((a, b) => a.step > b.step ? a : b),
+      cloudContrast: { p10: q(.1), p50: q(.5), p90: q(.9) },
+      heroRight: Math.round(hero.right), scrimRight: scrim.right, scrimBackground: scrim.backgroundImage,
+      cloudBank: cloud.dataset.wxBank, bankMask: bankStyle.maskImage }
+  }, png)
+}
+
+async function verifyHourlyDrag(page, frame) {
+  const hourly = qa(frame, 'live-weather-hourly')
+  const track = hourly.getByRole('region', { name: 'Hourly weather and temperature curve' })
+  await track.scrollIntoViewIfNeeded()
+  const left = () => track.evaluate(el => el.scrollLeft)
+  const zero = await left()
+  const bounds = await track.boundingBox()
+  assert.ok(bounds && bounds.width > 250)
+  const y = bounds.y + Math.min(55, bounds.height / 2)
+  await page.mouse.move(bounds.x + 230, y)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + 70, y, { steps: 10 })
+  await page.mouse.up()
+  const dragged = await left()
+  assert.ok(dragged > zero, 'Actual mouse drag must move the hourly forecast region')
+  await hourly.getByRole('button', { name: 'Later hours' }).click()
+  const later = await left()
+  assert.ok(later > dragged, 'Later arrow must move the same region')
+  await hourly.getByRole('button', { name: 'Earlier hours' }).click()
+  const earlier = await left()
+  assert.ok(earlier < later, 'Earlier arrow must move the same region')
+  return { zero, dragged, later, earlier }
 }
 
 async function exerciseAlert(page, frame, child, dir) {
@@ -327,7 +404,18 @@ async function exerciseControls(page, frame, child, dir) {
   await sheet.waitFor()
   assert.equal(await sheet.getByRole('listitem').count(), 15, 'The fixture supplies all 15 forecast days')
   assert.equal(await sheet.getByRole('button', { name: 'Close' }).evaluate(el => document.activeElement === el), true)
+  if (c) {
+    const first = sheet.getByRole('listitem').first()
+    const high = first.getByText(/^5s*°/, { exact: false })
+    const low = first.getByText(/^4s*°/, { exact: false })
+    const a = await high.boundingBox(), b = await low.boundingBox()
+    assert.ok(a && b && a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0)
+    assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
+      'Adjacent 5°/4° labels must occupy distinct nonoverlapping boxes')
+    results.nearTemperatures = { high: { width:a.width,height:a.height,x:a.x,y:a.y }, low: { width:b.width,height:b.height,x:b.x,y:b.y } }
+  }
   await page.screenshot({ path: path.join(dir, '15-day-sheet.png') })
+  if (record) await page.waitForTimeout(800)
   await page.keyboard.press('Escape')
   await sheet.waitFor({ state: 'hidden' })
   assert.equal(await openSheet.evaluate(el => document.activeElement === el), true, '15-day dismissal restores focus')
@@ -360,11 +448,12 @@ try {
       { channel: process.env.LIFEBOARD_QA_CHANNEL || 'msedge' } : {}) })
   for (const viewport of viewports) {
     for (const scene of scenes) {
+      if (c && (scene.id !== 'cool-night-rain' && (viewport[0] !== 390 || scene.id !== 'warm-night-haze'))) continue
       const id = viewport.join('x') + '-' + scene.id
       if (process.env.QA_MILESTONE_FILTER && !id.includes(process.env.QA_MILESTONE_FILTER)) continue
       const dir = path.join(evidence, id)
       await mkdir(dir, { recursive: true })
-      const { context, trace } = await prepare(browser, origin, viewport, scene)
+      const { context, trace } = await prepare(browser, origin, viewport, scene, dir)
       try {
         const page = await context.newPage()
         page.on('pageerror', error => trace.errors.push(error.message))
@@ -405,14 +494,25 @@ try {
         }
         const rows = []
         await placeScroll(child, 0)
+        if (c) await child.evaluate(async () => {
+          await document.fonts.ready
+          await new Promise(requestAnimationFrame)
+          await new Promise(requestAnimationFrame)
+        })
+        const readyAt = await child.evaluate(() => performance.now())
         const motion = await motionSamples(child)
         if (!m0) {
           assert.ok(motion.every(row => row.paints.duplicates === 0 && row.paints.splitCallbacks === 0), 'Weather layers must share one actual RAF callback')
         }
         const imageStart = Date.now()
-        for (let index = 0; index < 4; index++) {
-          if (index) await page.waitForTimeout(Math.max(0, imageStart + index * 250 - Date.now()))
+        for (let index = 0; index < motionCount; index++) {
+          if (index) await page.waitForTimeout(Math.max(0, imageStart + index * motionStep - Date.now()))
           rows.push(await snapshot(page, child, dir, 'frame-' + (index + 1) + '.png'))
+        }
+        const warmMotion = c ? await motionSamples(child) : null
+        if (warmMotion) {
+          assert.ok(warmMotion.every(row => row.paints.duplicates === 0 && row.paints.splitCallbacks === 0))
+          assert.ok(warmMotion.at(-1).paints.scene > warmMotion[0].paints.scene, 'Mounted weather canvas remains live after visual capture')
         }
         assert.ok(rows.every(row => row.width <= viewport[0] + 1), 'No horizontal overflow')
         if (!m0) assert.ok(rows.every(row => row.palette === scene.palette), 'Expected palette ' + scene.palette + ', got ' + rows.map(row => row.palette).join(','))
@@ -420,6 +520,12 @@ try {
         if (!m0 && scene.animated) assert.ok(distinct >= 2, 'Animated weather must change visible pixels')
         await placeScroll(child, 260)
         const scrolled = await snapshot(page, child, dir, 'scroll-260.png')
+        let returned = null
+        if (c) {
+          if (record && viewport[0] === 390 && scene.id === 'cool-night-rain') await page.waitForTimeout(550)
+          await placeScroll(child, 0)
+          returned = await snapshot(page, child, dir, 'scroll-return-0.png')
+        }
         const cta = qa(frame, 'live-weather-long-range')
         await cta.scrollIntoViewIfNeeded()
         assert.equal(await cta.evaluate(element => {
@@ -427,6 +533,14 @@ try {
           const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
           return element === hit || element.contains(hit)
         }), true, 'Visual overlay must not intercept the CTA')
+        let focused = null
+        if (c) {
+          const shifts = await child.evaluate(since => window.__milestoneLayoutShifts?.filter(item => item.at >= since) ?? null, readyAt)
+          focused = { returned, layoutShifts: shifts,
+            continuity: await pixelContinuity(child, path.join(dir, 'frame-1.png')),
+            hourlyDrag: viewport[0] >= 1000 ? await verifyHourlyDrag(page, frame) : null }
+          await cta.scrollIntoViewIfNeeded()
+        }
         const contact = await sampleContact(child, !m0 && viewport[0] < 768 && (scene.rain > 0 || Boolean(scene.snowfall)))
         await cta.screenshot({ path: path.join(dir, '15-day-cta.png') })
         const runInteractions = viewport[0] === 390 && scene.id === 'cool-night-rain'
@@ -437,8 +551,8 @@ try {
         assert.ok(trace.forecast > 0)
         if (!m0 && scene.id === 'warm-night-haze') assert.ok(trace.xiaomi > 0, 'Build with VITE_XIAOMI_WEATHER_ENABLED=true to test native haze')
         assert.deepEqual([trace.rejected, trace.sockets, trace.childProvider, trace.errors], [[], 0, 0, []])
-        summary.cases.push({ id, frames: rows, motion, scrolled, contact, longCityMetrics, distinctScreenshotFrames: distinct, controls, trace })
-        console.log(id + ': ' + distinct + '/4 distinct PNGs; scroll ' + scrolled.scrollY)
+        summary.cases.push({ id, frames: rows, motion, warmMotion, scrolled, contact, longCityMetrics, focused, distinctScreenshotFrames: distinct, controls, trace })
+        console.log(id + ': ' + distinct + '/' + motionCount + ' distinct PNGs; scroll ' + scrolled.scrollY)
       } finally { await context.close() }
     }
   }

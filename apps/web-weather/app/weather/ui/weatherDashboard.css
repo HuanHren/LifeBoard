@@ -488,7 +488,7 @@
   inset: -26% -18% -21% -20%;
   pointer-events: none;
   content: '';
-  background: radial-gradient(ellipse at 41% 43%,
+  background: radial-gradient(ellipse 53% 47% at 45% 44%,
     rgb(4 10 18 / calc(var(--wx-hero-shade, .54) * .84)) 0%,
     rgb(4 10 18 / calc(var(--wx-hero-shade, .54) * .60)) 37%,
     rgb(4 10 18 / .16) 61%, transparent 79%);

@@ -201,7 +201,8 @@ export default function WeatherStage(props: StageProps) {
         else old!.style.opacity = String(1 - t)
       }
       weatherForeground(now, moving, input)
-      if (moving) onWake()
+      if (moving && (changeTime !== null || input.visual.thunder || (kind !== 'clear' && kind !== 'cloud' && kind !== 'wind'))) onWake()
+      else { nowTime = undefined; meter.reset() }
     }
 
     function onVisibility() {

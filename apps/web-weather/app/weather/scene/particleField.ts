@@ -36,6 +36,20 @@ export function rainAngle(wind: number, intensity: WeatherVisualIntensity) {
   return clamp(Math.atan2(.45 * finite(wind),terminal[band(intensity)]),-bound,bound)
 }
 
+
+export function atmosphereMoteRadius(kind: 'fog' | 'haze', variation: number) {
+  return kind === 'haze' ? .75 + clamp(variation,0,1)*2 : 1 + clamp(variation,0,1)*2.5
+}
+
+export function backgroundParticleOpacity(kind: WeatherVisualKind, bucket: number) {
+  const depth=clamp(bucket,0,2)
+  return kind === 'rain' ? .145 + depth*.093 : kind === 'fog' || kind === 'haze' ? .025 + depth*.028 : .29 + depth*.125
+}
+
+export function groundSplashLifetime(randomValue: number) {
+  return .20 + clamp(randomValue,0,1)*.15
+}
+
 export function createParticleField(seed = 0x513278) {
   let rng = seed | 0 || 1
   function random() {
@@ -65,7 +79,7 @@ export function createParticleField(seed = 0x513278) {
   function splash(px: number,py: number) {
     if(splashes>=SPLASH_CAP) return
     const i=splashes++
-    sx[i]=px; sy[i]=py; slife[i]=.14+random()*.23
+    sx[i]=px; sy[i]=py; slife[i]=groundSplashLifetime(random())
     svx[i]=(random()-.5)*75; svy[i]=-(18+random()*55)
   }
   function step(dtSeconds: number,input: ParticleInput) {
@@ -125,16 +139,16 @@ export function createParticleField(seed = 0x513278) {
     try {
       const slope=Math.tan(angle)
       ctx.fillStyle=kind==='snow'?(temperature<-5?'#b7e1fb':'#eff8ff')
-        :kind==='sand'||kind==='dust'?'#d6a069':kind==='fog'||kind==='haze'?'#b7c4d1'
+        :kind==='sand'||kind==='dust'?'#d6a069':kind==='haze'?'#d8bd9d':kind==='fog'?'#d6e3ed'
           :kind==='hail'?'#b5eaff':'#bce9ff'
       for(let bucket=0;bucket<3;bucket++) {
-        ctx.globalAlpha=(kind==='fog'||kind==='haze'?.07:.29)+bucket*(kind==='fog'||kind==='haze'?.052:.125)
+        ctx.globalAlpha=backgroundParticleOpacity(kind,bucket)
         ctx.beginPath()
         for(let i=0;i<count;i++) {
           if(opacity[i]!==bucket || y[i]<0) continue
           const px=x[i],py=y[i],s=size[i]
           if(kind==='rain') {
-            const len=11+s*17+band(intensity)*4, dx=slope*len, radius=1+s*.2
+            const len=9+s*15+band(intensity)*3, dx=slope*len, radius=1+s*.2
             ctx.moveTo(px-dx-.3,py-len); ctx.lineTo(px-dx+.3,py-len)
             ctx.lineTo(px+radius,py); ctx.lineTo(px-radius,py); ctx.closePath()
           } else if(kind==='sand'||kind==='dust') {
@@ -146,7 +160,7 @@ export function createParticleField(seed = 0x513278) {
               ctx.ellipse(px,py,r*3,r*.7,0,0,Math.PI*2)
             }
           } else {
-            const r=kind==='hail'?1.4+s*2.7:kind==='snow'?.7+s*2.1:5+s*12
+            const r=kind==='hail'?1.4+s*2.7:kind==='snow'?.7+s*2.1:atmosphereMoteRadius(kind==='haze'?'haze':'fog',s)
             ctx.moveTo(px+r,py)
             ctx.ellipse(px,py,r,kind==='snow'?r*.86:r*.65,0,0,Math.PI*2)
           }

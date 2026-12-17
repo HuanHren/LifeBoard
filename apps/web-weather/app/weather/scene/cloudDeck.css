@@ -94,3 +94,14 @@
 @media (forced-colors: active), (prefers-reduced-transparency: reduce) {
   .wx-cloud-deck { display: none; }
 }
+
+/* Wet skies use larger dark underbellies and diffuse blue-grey edges. */
+.wx-cloud-deck[data-wx-bank="wet"] .wx-bank-track i {
+  background:
+    radial-gradient(ellipse 37% 24% at 30% 12%, rgb(var(--wx-bank-shadow) / .92) 11%, transparent 100%),
+    radial-gradient(ellipse 34% 30% at 33% 25%, rgb(var(--wx-bank-body) / .88) 12%, transparent 100%),
+    radial-gradient(ellipse 40% 22% at 64% 13%, rgb(var(--wx-bank-shadow) / .91) 10%, transparent 100%),
+    radial-gradient(ellipse 42% 27% at 77% 31%, rgb(var(--wx-bank-body) / .78) 7%, transparent 100%),
+    radial-gradient(ellipse 28% 20% at 75% 41%, rgb(var(--wx-bank-fringe) / .42), transparent 100%),
+    radial-gradient(ellipse 32% 17% at 23% 44%, rgb(var(--wx-bank-shadow) / .80), transparent 100%);
+}

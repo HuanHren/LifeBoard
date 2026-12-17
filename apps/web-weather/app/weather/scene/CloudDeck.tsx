@@ -16,10 +16,13 @@ const cycle = 75_000
 const unit = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0
 
 export default function CloudDeck({ visual, wind, cover, paused }: CloudDeckProps) {
+  const warm = [visual.kind, ...visual.secondary].some((kind) => kind === 'haze' || kind === 'sand' || kind === 'dust')
+  // Calm visibility layers still diffuse slowly. The reported wind and particles are unchanged.
+  const drift = warm && Math.abs(wind) < .015 ? 1.4 : wind
   const far = useRef<HTMLDivElement>(null)
   const near = useRef<HTMLDivElement>(null)
   const animations = useRef<Animation[]>([])
-  const control = useRef({ wind, paused })
+  const control = useRef({ wind: drift, paused })
   const sync = useRef<() => void>(() => {})
 
   useEffect(() => {
@@ -62,11 +65,10 @@ export default function CloudDeck({ visual, wind, cover, paused }: CloudDeckProp
     }
   }, [])
   useEffect(() => {
-    control.current = { wind, paused }
+    control.current = { wind: drift, paused }
     sync.current()
-  }, [wind, paused])
+  }, [drift, paused])
 
-  const warm = [visual.kind, ...visual.secondary].some((kind) => kind === 'haze' || kind === 'sand' || kind === 'dust')
   const wet = visual.kind === 'rain' || visual.kind === 'hail' || visual.kind === 'snow'
   const strength = Math.max(unit(cover), warm ? .52 : wet ? .6 : visual.kind === 'fog' ? .45 : 0)
   const light = visual.solar === 'night' ? 'moon' : 'sun'

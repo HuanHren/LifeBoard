@@ -34,3 +34,5 @@
 .wx-outlook__sheet-days{display:flex}
 .wx-outlook__sheet-days>li{width:68px;align-content:start}
 @media(max-width:420px){.wx-outlook{padding:12px}.wx-outlook__daily>li{grid-template-columns:minmax(52px,1.05fr) 18px 31px 27px minmax(20px,1.5fr) 29px;gap:3px}}
+
+@media (max-width: 1023px) { .wx-outlook__daily > li:nth-child(n + 6) { display: none; } }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createParticleField, particleBudget, rainAngle } from './particleField'
+import { atmosphereMoteRadius, backgroundParticleOpacity, createParticleField, groundSplashLifetime, particleBudget, rainAngle } from './particleField'
 describe('bounded M2 particle field', () => {
   it('matches the phone budget, scales by area, and caps storm', () => {
     expect(particleBudget('rain','light',390,844)).toBe(90)
@@ -22,5 +22,17 @@ describe('bounded M2 particle field', () => {
     expect(field.count).toBe(0)
     field.clear()
     expect(field.accumulated).toBe(0)
+  })
+
+  it('keeps air haze like fine backlit dust and rain in three restrained depth bands', () => {
+    expect(atmosphereMoteRadius('haze', 1)).toBeLessThan(3)
+    expect(atmosphereMoteRadius('fog', 1)).toBeLessThan(4)
+    const rain = [0, 1, 2].map(bucket => backgroundParticleOpacity('rain', bucket))
+    expect(rain[0]).toBeLessThan(rain[1]!)
+    expect(rain[1]).toBeLessThan(rain[2]!)
+    expect(rain[2]).toBeLessThan(.36)
+    expect(backgroundParticleOpacity('haze', 2)).toBeLessThan(.1)
+    expect(groundSplashLifetime(0)).toBeCloseTo(.20)
+    expect(groundSplashLifetime(1)).toBeCloseTo(.35)
   })
 })
