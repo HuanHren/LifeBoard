@@ -12,7 +12,7 @@ LifeBoard is designed for an individual who wants practical daily information an
 
 - Home overview connected to real module state
 - Read-only Calendar aggregation for Todo due dates and Countdown targets
-- Weather assistant using Open-Meteo for city search and forecasts
+- Weather assistant with city search, current conditions, and forecasts from Open-Meteo and supported optional providers
 - Locally persisted todos and countdowns
 - Private in-browser text and data tools
 - Locally persisted bookmarks with categories and pinning
@@ -22,7 +22,9 @@ LifeBoard is designed for an individual who wants practical daily information an
 
 ## Privacy Model
 
-LifeBoard is local-first. It has no backend, authentication, analytics, or cloud sync. Saved preferences and personal content remain in browser storage. Tool input is not saved. Open-Meteo is the only external service and receives weather-related requests only.
+LifeBoard is local-first. It has no user accounts, analytics, or cloud sync. Personal content and saved preferences stay in browser storage; tools process input in memory. Backups are files the user controls, not uploads.
+
+Weather is the network exception. Open-Meteo handles search and forecasts directly; optional Xiaomi and Caiyun forecasts and AMap geocoding use LifeBoard's same-origin API routes. The weather page asks before requesting device location and sending coordinates to BigDataCloud for a place name and to the selected forecast provider. Optional Home auto-location is configured separately and requires browser permission. Weather services do not receive to-dos, bookmarks, or tool input.
 
 ## Product Principles
 

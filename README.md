@@ -18,7 +18,7 @@ Live demo: https://life-board-two.vercel.app/
 
 - **Home**: calm summaries and direct entry points for connected modules
 - **Calendar**: a read-only month and agenda view derived from Todo due dates and Countdown targets
-- **Weather**: city search, current conditions, 24-hour forecast, 7-day outlook, practical daily advice, and optional Caiyun Weather provider support
+- **Weather**: city search, current conditions, 24-hour and multi-day forecasts, and daily advice, with optional Xiaomi and Caiyun providers
 - **Todos and Countdowns**: create, edit, complete, filter, and locally persist tasks and important dates
 - **Tools**: JSON formatting, timestamp conversion, text cleanup, line deduplication, case conversion, and text counting
 - **Bookmarks**: locally save, categorize, search, edit, pin, and remove useful links
@@ -45,7 +45,9 @@ Live demo: https://life-board-two.vercel.app/
 
 LifeBoard is local-first. It has no account system, analytics, cloud sync, or mobile application.
 
-Open-Meteo is the default weather service. City search and Open-Meteo forecasts are requested directly from Open-Meteo.
+Open-Meteo handles city search and forecasts directly and is the fallback. Where a deployment enables Xiaomi and the location is supported, a fresh Chinese-language session can prefer Xiaomi forecasts. Xiaomi uses LifeBoard's same-origin API and does not require a personal Xiaomi key.
+
+On the Weather page, “Use current location” asks for consent before sending device coordinates directly to BigDataCloud to name the area and to the chosen weather service to get a forecast. You can decline and pick a city manually. Optional Home auto-location is separate and must be enabled in Settings.
 
 AMap Web Service can be used for Chinese city geocoding and current-location reverse geocoding when you save your own AMap Web Service Key in Settings. The key is stored only in this browser and sent only in same-origin POST requests to LifeBoard's Vercel API routes. Do not paste real keys into source files, README content, screenshots, commits, or issue comments.
 

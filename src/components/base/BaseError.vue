@@ -5,13 +5,14 @@ interface Props {
   title: string
   message: string
   actionLabel?: string
+  titleAs?: 'h1' | 'h2' | 'h3'
 }
 
 interface Emits {
   action: []
 }
 
-defineProps<Props>()
+withDefaults(defineProps<Props>(), { titleAs: 'h3' })
 const emit = defineEmits<Emits>()
 
 defineSlots<{
@@ -25,9 +26,9 @@ defineSlots<{
     role="alert"
   >
     <div class="space-y-2">
-      <h3 class="text-sm font-semibold">
+      <component :is="titleAs" class="text-sm font-semibold">
         {{ title }}
-      </h3>
+      </component>
       <p class="text-sm leading-6">
         {{ message }}
       </p>

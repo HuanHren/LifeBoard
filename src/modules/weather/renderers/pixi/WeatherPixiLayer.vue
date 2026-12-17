@@ -75,6 +75,8 @@ let mediaQuery: MediaQueryList | null = null
 let mobileQuery: MediaQueryList | null = null
 let tabletQuery: MediaQueryList | null = null
 let resizeObserver: ResizeObserver | null = null
+let viewportObserver: IntersectionObserver | null = null
+let isInViewport = true
 let handles: PixiWeatherSceneHandles | null = null
 let contextLostHandler: ((event: Event) => void) | null = null
 let disposed = false
@@ -124,6 +126,10 @@ function setStatus(nextStatus: PixiWeatherRendererStatus) {
 function destroyPixi(nextStatus: PixiWeatherRendererStatus = 'destroyed') {
   initGeneration.value += 1
   recordWeatherPixiGeneration(initGeneration.value)
+
+  viewportObserver?.disconnect()
+  viewportObserver = null
+  isInViewport = true
 
   if (resizeObserver) {
     resizeObserver.disconnect()
@@ -420,21 +426,39 @@ function resizeScene() {
   }
 }
 
-function pauseForVisibility() {
-  if (!handles) {
-    return
-  }
+function syncTicker() {
+  const ticker = handles?.app.ticker
+  if (!ticker) return
 
-  if (document.visibilityState === 'hidden') {
-    handles.app.ticker.stop()
-    recordWeatherPixiPaused()
-    return
-  }
+  const shouldRun =
+    status.value === 'ready' &&
+    document.visibilityState === 'visible' &&
+    isInViewport &&
+    canAttemptPixi.value
 
-  if (status.value === 'ready' && !prefersReducedMotion.value) {
-    handles.app.ticker.start()
+  if (shouldRun === ticker.started) return
+  if (shouldRun) {
+    ticker.start()
     recordWeatherPixiResumed()
+  } else {
+    ticker.stop()
+    recordWeatherPixiPaused()
   }
+}
+
+function observeViewport(root: HTMLElement) {
+  // Keep foreground motion on browsers that don't support viewport observation.
+  if (typeof IntersectionObserver === 'undefined') return
+
+  // Wait for the first layout sample before starting a potentially offscreen ticker.
+  isInViewport = false
+  const observer = new IntersectionObserver(([entry]) => {
+    if (viewportObserver !== observer || !entry) return
+    isInViewport = entry.isIntersecting
+    syncTicker()
+  })
+  viewportObserver = observer
+  observer.observe(root)
 }
 
 async function initializePixi() {
@@ -762,7 +786,7 @@ async function initializePixi() {
     app.ticker.add(onTick)
     tickerRegistered = true
     recordWeatherPixiTickerAdded()
-    app.ticker.start()
+    observeViewport(root)
 
     resizeObserver = new ResizeObserver(() => {
       resizeScene()
@@ -792,6 +816,7 @@ async function initializePixi() {
     metrics.value = nextMetrics
     emit('metrics', nextMetrics)
     setStatus('ready')
+    syncTicker()
   } catch (error) {
     if (initializingApp) {
       initializingApp.destroy({ removeView: true }, {
@@ -877,7 +902,7 @@ function installMediaListeners() {
 if (typeof window !== 'undefined') {
   ensureWeatherPixiRuntimeDebugApi()
   installMediaListeners()
-  document.addEventListener('visibilitychange', pauseForVisibility)
+  document.addEventListener('visibilitychange', syncTicker)
   visibilityListenerRegistered = true
   recordWeatherPixiVisibilityListenerAdded()
 }
@@ -886,7 +911,7 @@ if (typeof window !== 'undefined') {
 onBeforeUnmount(() => {
   disposed = true
   if (visibilityListenerRegistered) {
-    document.removeEventListener('visibilitychange', pauseForVisibility)
+    document.removeEventListener('visibilitychange', syncTicker)
     visibilityListenerRegistered = false
     recordWeatherPixiVisibilityListenerRemoved()
   }

@@ -126,22 +126,11 @@ const statusText = computed(() => {
   }
 
   .home-today-header__title {
-  margin-top: var(--space-2);
-  color: var(--color-text-primary);
-  font-family: var(--font-editorial);
-  font-size: var(--font-size-greeting);
-  line-height: var(--line-height-display);
-  font-weight: var(--font-weight-regular);
-  letter-spacing: -0.045em;
-}
+    font-size: clamp(1.875rem, 8.2vw, 2.65rem);
+    text-wrap: balance;
+  }
 
-.home-today-header__date {
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-milestone);
-}
-
-.home-today-header__actions {
+  .home-today-header__actions {
     justify-content: flex-start;
     gap: 0.4rem;
   }

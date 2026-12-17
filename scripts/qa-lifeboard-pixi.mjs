@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
-const server = await createServer({ server: { host: '127.0.0.1', port: 4179, strictPort: false } })
+const server = await createServer({ server: { host: '127.0.0.1', port: 4179, strictPort: false, watch: null } })
 await server.listen()
 const { port } = server.httpServer.address()
 const origin = 'http://127.0.0.1:' + port
@@ -28,7 +28,7 @@ try {
       await page.route('**/qa-pixi-runtime.html', (route) => route.fulfill({
         contentType: 'text/html',
         body: `<!doctype html><html lang="en"><meta charset="utf-8"><title>Pixi runtime QA</title>
-          <div id="mount" style="position:relative;width:480px;height:260px"></div>
+          <div id="mount" style="position:relative;width:480px;height:260px"></div><div style="height:180vh"></div>
           <script type="module">
             import { createApp, h, shallowRef } from "${vueUrl}"
             import Layer from "${componentUrl}"
@@ -76,6 +76,12 @@ try {
       assert.equal(initial.webglProbes, 1, 'one WebGL capability probe for the first ready scene')
       assert.equal(initial.applicationCreateCount, 1, 'one Pixi application for the first ready scene')
       assert.equal(initial.canvasCount, 1)
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      await page.waitForFunction(() => window.__lifeboardWeatherSceneRuntimeDebug.snapshot().pauseCount > 0, undefined, { timeout: 5000 })
+      const offscreen = await snapshot()
+      assert.equal(offscreen.applicationCreateCount, 1, 'offscreen pause retains the renderer')
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await page.waitForFunction((count) => window.__lifeboardWeatherSceneRuntimeDebug.snapshot().resumeCount > count, offscreen.resumeCount, { timeout: 5000 })
       await page.evaluate(() => window.qa.change())
       await page.waitForFunction(() => {
         const info = window.__lifeboardWeatherSceneRuntimeDebug?.snapshot()
@@ -85,6 +91,9 @@ try {
       assert.equal(changed.webglProbes, 2, 'one extra WebGL capability probe after scene switch')
       assert.equal(changed.applicationCreateCount, 2, 'one extra Pixi application after scene switch')
       assert.equal(changed.applicationDestroyCount, 1)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.waitForFunction(() => window.__lifeboardWeatherSceneRuntimeDebug.snapshot().tickerCallbackCount === 0)
+      assert.equal((await snapshot()).applicationCount, 0, 'reduced motion releases rather than merely pauses Pixi')
       await page.evaluate(() => window.qa.unmount())
       const released = await snapshot()
       assert.equal(released.canvasCount, 0)

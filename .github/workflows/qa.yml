@@ -66,6 +66,14 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Verify production public asset boundary
+        run: node scripts/qa-build-public-assets.mjs
+
+      - name: Persistence and keyboard browser smoke
+        run: |
+          npm run qa:persistence
+          npm run qa:keyboard
+
       - name: Route accessibility QA
         run: npm run qa:a11y:routes:ci
 

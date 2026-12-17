@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   computed,
-  nextTick,
   onBeforeUnmount,
   onMounted,
   shallowRef,
@@ -33,7 +32,6 @@ const {
   loadLongRangeForecast,
   clearLongRangeForecast,
 } = weatherStore
-const headingRef = shallowRef<HTMLHeadingElement | null>(null)
 const canAutoReloadLongRange = shallowRef(false)
 
 const dailyItems = computed(() =>
@@ -87,8 +85,6 @@ onMounted(async () => {
   await initializeWeather()
   await loadLongRangeForecast()
   canAutoReloadLongRange.value = true
-  await nextTick()
-  headingRef.value?.focus()
 })
 
 onBeforeUnmount(() => {
@@ -113,9 +109,7 @@ onBeforeUnmount(() => {
         {{ activeLocationName }}
       </p>
       <h1
-        ref="headingRef"
-        class="text-page-title text-balance text-[var(--color-text-primary)] outline-none"
-        tabindex="-1"
+        class="text-page-title text-balance text-[var(--color-text-primary)]"
       >
         {{ t('weather.longRange.title') }}
       </h1>
@@ -142,6 +136,7 @@ onBeforeUnmount(() => {
 
     <BaseError
       v-else-if="longRangeStatus === 'error'"
+      title-as="h2"
       :action-label="t('weather.longRange.retry')"
       :message="
         localizeWeatherError(longRangeError, t) ??
@@ -153,12 +148,14 @@ onBeforeUnmount(() => {
 
     <BaseEmpty
       v-else-if="longRangeStatus === 'unsupported'"
+      title-as="h2"
       :description="t('weather.longRange.unsupportedDescription')"
       :title="t('weather.longRange.unsupportedTitle')"
     />
 
     <BaseEmpty
       v-else-if="longRangeStatus === 'empty'"
+      title-as="h2"
       :description="t('weather.longRange.emptyDescription')"
       :title="t('weather.longRange.emptyTitle')"
     />
@@ -185,6 +182,7 @@ onBeforeUnmount(() => {
 
     <BaseEmpty
       v-else
+      title-as="h2"
       :description="unavailableDescription"
       :title="t('weather.longRange.unavailableTitle')"
     />

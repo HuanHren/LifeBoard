@@ -27,10 +27,12 @@ Vue components consume tokens rather than raw color values. Headings use balance
 
 ## Product Structure
 
-The app shell provides a fixed desktop sidebar, sticky topbar, responsive main region, and fixed mobile navigation. Lazy-loaded routes cover Home, Calendar, Weather, Todos, Tools, Bookmarks, Settings, and a calm not-found state. Calendar is a read-only projection of existing Todo and Countdown dates and owns no persistence.
+The app shell provides a sticky desktop top navigation bar, a responsive main region, and fixed mobile bottom navigation. Lazy-loaded routes cover Home, Calendar, Weather, Todos, Tools, Bookmarks, Settings, and a calm not-found state. Calendar is a read-only projection of existing Todo and Countdown dates and owns no persistence.
 
 Feature code remains under `src/modules`. Shared base and layout components stay under `src/components`, while cross-app constants, types, composables, and utilities live under `src/shared`.
 
 ## Data Boundaries
 
-Weather requests use Open-Meteo. Theme, selected city, todos, countdowns, and bookmarks use browser-local persistence. Tools process input in memory and do not persist it. Settings backup and restore operate only on LifeBoard-owned storage fields.
+Theme, selected city, saved preferences, todos, countdowns, and bookmarks use browser-local persistence. Tools process input in memory and do not persist it. Settings backup and restore operate only on eligible LifeBoard-owned storage fields; provider keys and tokens are not portable.
+
+External network access is limited to features that need it. Weather uses direct Open-Meteo requests and same-origin proxies for optional Xiaomi, Caiyun, and AMap services. Explicit device-location lookup asks before the browser sends coordinates to BigDataCloud for an area name and to a weather provider for the forecast. Optional Home auto-location uses its own setting and browser permission.

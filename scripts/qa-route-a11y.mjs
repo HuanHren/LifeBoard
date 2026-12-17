@@ -17,6 +17,7 @@ const ROUTES = [
   { name: 'Weather', path: '/weather' },
   { name: 'WeatherCities', path: '/weather/cities' },
   { name: 'WeatherLongRange', path: '/weather/15-day' },
+  { name: 'WeatherLongRangeNoLocation', path: '/weather/15-day' },
   { name: 'Todos', path: '/todos' },
   { name: 'Tools', path: '/tools' },
   { name: 'Bookmarks', path: '/bookmarks' },
@@ -331,12 +332,48 @@ function createDomAudit() {
   }
 }
 
-function createWeatherLoadedRouteSeed() {
-  const now = Date.now()
-  const iso = (hours = 0) => new Date(now + hours * 60 * 60 * 1000).toISOString()
-  const date = (days = 0) => new Date(now + days * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10)
+function openMeteoFixture() {
+  const today = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z')
+  const hours = Array.from({ length: 48 }, (_, index) =>
+    new Date(today + index * 3_600_000).toISOString().slice(0, 16))
+  const days = Array.from({ length: 15 }, (_, index) =>
+    new Date(today + index * 86_400_000).toISOString().slice(0, 10))
+  const series = (length, value) => Array.from({ length }, (_, index) => value + index % 2)
+  return {
+    timezone: 'Asia/Shanghai', timezone_abbreviation: 'CST',
+    current: {
+      time: hours[8], temperature_2m: 26, apparent_temperature: 27,
+      relative_humidity_2m: 60, precipitation: 0, rain: 0, showers: 0,
+      snowfall: 0, weather_code: 1, cloud_cover: 25, wind_speed_10m: 8,
+      wind_direction_10m: 90, wind_gusts_10m: 14, surface_pressure: 1002,
+      visibility: 10000, is_day: 1,
+    },
+    current_units: {
+      temperature_2m: '°C', precipitation: 'mm', relative_humidity_2m: '%',
+      wind_speed_10m: 'km/h', surface_pressure: 'hPa',
+    },
+    hourly: {
+      time: hours, temperature_2m: series(48, 26),
+      apparent_temperature: series(48, 27),
+      precipitation_probability: hours.map(() => 0), precipitation: hours.map(() => 0),
+      weather_code: hours.map(() => 1), wind_speed_10m: hours.map(() => 8),
+      wind_gusts_10m: hours.map(() => 14), uv_index: hours.map(() => 1),
+      is_day: hours.map((_, index) => index >= 7 && index <= 18 ? 1 : 0),
+    },
+    hourly_units: { precipitation_probability: '%', uv_index: '' },
+    daily: {
+      time: days, weather_code: days.map(() => 1), temperature_2m_max: series(15, 31),
+      temperature_2m_min: series(15, 24), apparent_temperature_max: series(15, 33),
+      apparent_temperature_min: series(15, 25), precipitation_sum: days.map(() => 0),
+      precipitation_probability_max: days.map(() => 0), wind_speed_10m_max: days.map(() => 8),
+      wind_direction_10m_dominant: days.map(() => 90), wind_gusts_10m_max: days.map(() => 14),
+      uv_index_max: days.map(() => 5), sunrise: days.map((date) => `${date}T05:30`),
+      sunset: days.map((date) => `${date}T19:30`),
+    },
+  }
+}
+
+async function seedWeatherLoadedRoute(page, { missingLocation = false } = {}) {
   const location = {
     id: 'qa-weather-loaded-beijing',
     name: 'Beijing',
@@ -351,133 +388,10 @@ function createWeatherLoadedRouteSeed() {
     displayLabel: 'Beijing, China',
     source: 'openMeteo',
   }
-  const condition = {
-    code: 3,
-    label: 'Overcast',
-    shortLabel: 'Overcast',
-  }
-  const units = {
-    temperature: '°C',
-    precipitation: 'mm',
-    probability: '%',
-    windSpeed: 'km/h',
-    humidity: '%',
-    uvIndex: '',
-    pressure: 'hPa',
-    visibility: 'km',
-  }
-  const hourly = Array.from({ length: 24 }, (_, index) => ({
-    time: iso(index),
-    temperature: 22 + (index % 6),
-    apparentTemperature: 23 + (index % 5),
-    precipitationProbability: (index * 7) % 100,
-    precipitation: index % 4 === 0 ? 0.4 : 0,
-    windSpeed: 8 + index,
-    windGusts: 18 + index,
-    uvIndex: index > 7 && index < 18 ? 4 : 0,
-    isDay: index > 6 && index < 19,
-    condition,
-  }))
-  const daily = Array.from({ length: 7 }, (_, index) => ({
-    date: date(index),
-    temperatureMax: 28 + index,
-    temperatureMin: 17 + index,
-    apparentTemperatureMax: 29 + index,
-    apparentTemperatureMin: 18 + index,
-    precipitationSum: index % 3,
-    precipitationProbabilityMax: 30 + index * 8,
-    windSpeedMax: 24 + index,
-    windDirectionDominant: 120,
-    windGustsMax: 36 + index,
-    uvIndexMax: 6,
-    sunrise: `${date(index)}T05:12:00+08:00`,
-    sunset: `${date(index)}T19:41:00+08:00`,
-    condition,
-  }))
-  const forecast = {
-    provider: 'openMeteo',
-    location,
-    timezone: 'Asia/Shanghai',
-    timezoneAbbreviation: 'GMT+8',
-    fetchedAt: new Date(now).toISOString(),
-    current: {
-      time: iso(0),
-      temperature: 24,
-      apparentTemperature: 25,
-      relativeHumidity: 62,
-      precipitation: 0.2,
-      rain: 0.2,
-      showers: 0,
-      snowfall: 0,
-      cloudCover: 86,
-      windSpeed: 18,
-      windDirection: 110,
-      windGusts: 32,
-      uvIndex: 4,
-      pressure: 1008,
-      visibility: 11,
-      isDay: true,
-      condition,
-    },
-    hourly,
-    daily,
-    shortTermPrecipitation: {
-      provider: 'openMeteo',
-      summary: null,
-      items: [],
-    },
-    alerts: [],
-    providerCapabilities: {
-      alerts: false,
-      airQuality: true,
-      visibility: true,
-      shortTermPrecipitation: false,
-    },
-    units,
-    advice: {
-      items: [
-        {
-          kind: 'umbrella',
-          title: 'Carry an umbrella',
-          summary: 'Light rain may pass through.',
-          detail: 'A compact umbrella is enough for brief showers.',
-          level: 'consider',
-        },
-        {
-          kind: 'clothing',
-          title: 'Light layers',
-          summary: 'Mild afternoon with a cooler evening.',
-          detail: 'A thin outer layer should cover the day.',
-          level: 'clear',
-        },
-        {
-          kind: 'outdoor',
-          title: 'Outdoor plans are workable',
-          summary: 'Wind stays moderate.',
-          detail: 'Check again if showers increase.',
-          level: 'clear',
-        },
-      ],
-      notes: ['Forecast cached for route QA.'],
-    },
-  }
-  const locationKey = 'openMeteo|openMeteo|CN|39.9075|116.3972'
-
-  return {
-    location,
-    forecastCache: {
-      version: 1,
-      locationKey,
-      location,
-      forecast,
-      fetchedAt: now,
-      expiresAt: now + 10 * 60 * 1000,
-    },
-  }
-}
-
-async function seedWeatherLoadedRoute(page) {
-  const seed = createWeatherLoadedRouteSeed()
+  // Use the actual response contract rather than seeding a legacy cache shape.
+  await page.route('https://api.open-meteo.com/v1/forecast**', (route) =>
+    route.fulfill({ json: openMeteoFixture() }),
+  )
   await page.route('https://air-quality-api.open-meteo.com/**', async (route) => {
     const observedAt = new Date().toISOString()
 
@@ -485,9 +399,9 @@ async function seedWeatherLoadedRoute(page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        latitude: seed.location.latitude,
-        longitude: seed.location.longitude,
-        timezone: seed.location.timezone,
+        latitude: location.latitude,
+        longitude: location.longitude,
+        timezone: location.timezone,
         current_units: {
           time: 'iso8601',
           us_aqi: 'USA AQI',
@@ -513,14 +427,10 @@ async function seedWeatherLoadedRoute(page) {
       }),
     })
   })
-  await page.addInitScript((data) => {
-    window.localStorage.setItem('lifeboard-weather-location', JSON.stringify(data.location))
+  await page.addInitScript((location) => {
+    if (location) window.localStorage.setItem('lifeboard-weather-location', JSON.stringify(location))
     window.localStorage.setItem('lifeboard.weather.provider', 'openMeteo')
-    window.localStorage.setItem(
-      'lifeboard.weather.forecastCache.v1',
-      JSON.stringify(data.forecastCache),
-    )
-  }, seed)
+  }, missingLocation ? null : location)
 }
 
 function createCalendarRouteSeed() {
@@ -722,6 +632,55 @@ async function checkWeather(page, route, viewport, failures) {
   if (result.blockedControl) addFailure(failures, route, viewport, 'weather-overlay', `A Weather control appears covered by ${result.blockedControl}.`)
   if (result.pointerBlockingCanvas > 0) {
     addFailure(failures, route, viewport, 'weather-canvas-pointer-events', `${result.pointerBlockingCanvas} canvas element(s) can receive pointer events.`)
+  }
+}
+
+async function checkWeatherLongRangeFailure(page, route, viewport, failures) {
+  // Start with an app-written cache entry so location and current weather can load,
+  // but remove its daily data to force a distinct long-range request.
+  const seedAvailable = await page.evaluate(() => {
+    const key = 'lifeboard.weather.forecastCache.v1'
+    const cache = JSON.parse(window.localStorage.getItem(key) || 'null')
+    if (!cache?.entries?.[0]?.snapshot?.daily?.length) return false
+    cache.entries[0].snapshot.daily = []
+    window.localStorage.setItem(key, JSON.stringify(cache))
+    return true
+  })
+  if (!seedAvailable) {
+    addFailure(failures, route, viewport, 'long-range-error-fixture', 'Expected an app-written daily forecast in the isolated cache.')
+    return
+  }
+
+  let releaseForecast
+  const holdForecast = new Promise((resolve) => { releaseForecast = resolve })
+  await page.route('https://api.open-meteo.com/v1/forecast**', async (request) => {
+    await holdForecast
+    // Provider error in a successful transport response avoids intentional browser console noise.
+    await request.fulfill({ json: { error: true, reason: 'Synthetic forecast unavailable' } })
+  })
+  const back = page.locator('main a[href="/weather"]').first()
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.locator('#long-range-loading-title').waitFor({ timeout: 5000 })
+    await back.focus()
+  } catch {
+    addFailure(failures, route, viewport, 'long-range-loading', 'Did not reach the controlled pending forecast state.')
+    return
+  } finally {
+    releaseForecast()
+  }
+
+  try {
+    await page.locator('main [role="alert"]').waitFor({ timeout: 5000 })
+  } catch {
+    addFailure(failures, route, viewport, 'long-range-error-fixture', 'Did not render a forecast error after the controlled provider reply.')
+    return
+  }
+  if (!(await page.locator('main [role="alert"] h2').isVisible())) {
+    addFailure(failures, route, viewport, 'long-range-error-heading', 'Expected a visible H2 in the forecast alert.')
+  }
+  if (!(await back.evaluate((element) => document.activeElement === element))) {
+    addFailure(failures, route, viewport, 'long-range-focus', 'Forecast completion moved focus away from the back link.')
   }
 }
 
@@ -997,6 +956,16 @@ async function runRouteSpecificChecks(page, route, viewport, failures) {
   if (route.name === 'Home') await checkHome(page, route, viewport, failures)
   if (route.name === 'Calendar') await checkCalendar(page, route, viewport, failures)
   if (route.name === 'Weather') await checkWeather(page, route, viewport, failures)
+  if (route.name === 'WeatherLongRange' || route.name === 'WeatherLongRangeNoLocation') {
+    const target = route.name === 'WeatherLongRange'
+      ? page.locator('main h2#long-range-daily-title')
+      : page.locator('main [role="status"] h2')
+    if (!(await target.isVisible())) {
+      addFailure(failures, route, viewport, 'long-range-state-heading', 'Expected a visible H2 for the forecast state.')
+    } else if (route.name === 'WeatherLongRange') {
+      await checkWeatherLongRangeFailure(page, route, viewport, failures)
+    }
+  }
   if (route.name === 'Todos') await checkTodos(page, route, viewport, failures)
   if (route.name === 'Tools') await checkTools(page, route, viewport, failures)
   if (route.name === 'Bookmarks') await checkBookmarks(page, route, viewport, failures)
@@ -1072,7 +1041,7 @@ async function run() {
         })
 
         if (route.name.startsWith('Weather')) {
-          await seedWeatherLoadedRoute(page)
+          await seedWeatherLoadedRoute(page, { missingLocation: route.name === 'WeatherLongRangeNoLocation' })
         }
         if (route.name === 'Calendar') {
           await seedCalendarRoute(page)

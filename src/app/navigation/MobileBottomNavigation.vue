@@ -16,6 +16,7 @@ const route = useRoute()
 const moreOpen = ref(false)
 const moreButton = ref<HTMLButtonElement | null>(null)
 const morePanel = ref<HTMLElement | null>(null)
+let previousOverflow: string | undefined
 let desktopNavigationQuery: MediaQueryList | null = null
 let desktopNavigationChangeHandler: ((event: MediaQueryListEvent) => void) | null = null
 
@@ -26,8 +27,32 @@ function closeMore() {
   moreOpen.value = false
 }
 
+async function dismissMore() {
+  const path = route.fullPath
+  closeMore()
+  await nextTick()
+  if (!moreOpen.value && route.fullPath === path && !desktopNavigationQuery?.matches) {
+    moreButton.value?.focus()
+  }
+}
+
 function toggleMore() {
-  moreOpen.value = !moreOpen.value
+  if (moreOpen.value) void dismissMore()
+  else moreOpen.value = true
+}
+
+function dismissForCurrentLink(event: MouseEvent) {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  const link = event.currentTarget
+  if (link instanceof HTMLAnchorElement && link.href === window.location.href) {
+    void dismissMore()
+  }
+}
+
+function restoreBodyOverflow() {
+  if (previousOverflow === undefined) return
+  document.body.style.overflow = previousOverflow
+  previousOverflow = undefined
 }
 
 function focusableMoreElements() {
@@ -43,7 +68,7 @@ function focusableMoreElements() {
 function handleMoreKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     event.preventDefault()
-    closeMore()
+    void dismissMore()
     return
   }
 
@@ -65,20 +90,29 @@ function handleMoreKeydown(event: KeyboardEvent) {
 }
 
 watch(moreOpen, async (isOpen) => {
-  document.body.style.overflow = isOpen ? 'hidden' : ''
-
   if (isOpen) {
+    previousOverflow ??= document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     await nextTick()
-    focusableMoreElements()[0]?.focus()
+    if (moreOpen.value) focusableMoreElements()[0]?.focus()
   } else {
-    moreButton.value?.focus()
+    restoreBodyOverflow()
   }
 })
 
 watch(
   () => route.fullPath,
-  () => {
+  async () => {
+    if (!moreOpen.value) return
+    const panelHadFocus = morePanel.value?.contains(document.activeElement)
+    const path = route.fullPath
     closeMore()
+    await nextTick()
+    // Route-path changes already focus main in LayoutResolver. For same-path
+    // changes, recover only if the closing dialog owned and dropped focus.
+    if (panelHadFocus && route.fullPath === path && document.activeElement === document.body) {
+      document.getElementById('main-content')?.focus({ preventScroll: true })
+    }
   },
 )
 
@@ -86,9 +120,13 @@ onMounted(() => {
   if (typeof window === 'undefined') return
 
   desktopNavigationQuery = window.matchMedia('(min-width: 56.25rem)')
-  desktopNavigationChangeHandler = (event) => {
-    if (event.matches) {
-      closeMore()
+  desktopNavigationChangeHandler = async (event) => {
+    if (!event.matches || !moreOpen.value) return
+    const panelHadFocus = morePanel.value?.contains(document.activeElement)
+    closeMore()
+    await nextTick()
+    if (panelHadFocus && desktopNavigationQuery?.matches && document.activeElement === document.body) {
+      document.getElementById('main-content')?.focus({ preventScroll: true })
     }
   }
 
@@ -106,7 +144,7 @@ onBeforeUnmount(() => {
 
   desktopNavigationQuery = null
   desktopNavigationChangeHandler = null
-  document.body.style.overflow = ''
+  restoreBodyOverflow()
 })
 </script>
 
@@ -152,7 +190,7 @@ onBeforeUnmount(() => {
     v-if="moreOpen"
     class="mobile-menu-overlay mobile-menu-overlay--app"
     role="presentation"
-    @click="closeMore"
+    @click="dismissMore"
   />
   <section
     v-if="moreOpen"
@@ -172,7 +210,7 @@ onBeforeUnmount(() => {
         class="interactive-surface mobile-menu-panel__close"
         type="button"
         :aria-label="t('shell.landing.closeMenu')"
-        @click="closeMore"
+        @click="dismissMore"
       >
         <BaseIcon name="close" size="sm" />
       </button>
@@ -185,7 +223,7 @@ onBeforeUnmount(() => {
         class="interactive-surface mobile-menu-panel__link"
         :class="{ 'is-active': activeNavigationKey === item.key }"
         :aria-current="activeNavigationKey === item.key ? 'page' : undefined"
-        @click="closeMore"
+        @click="dismissForCurrentLink"
       >
         <BaseIcon :name="item.icon" size="sm" />
         <span>{{ t(item.labelKey) }}</span>
@@ -193,7 +231,7 @@ onBeforeUnmount(() => {
       <RouterLink
         :to="{ name: 'settings' }"
         class="interactive-surface mobile-menu-panel__link"
-        @click="closeMore"
+        @click="dismissForCurrentLink"
       >
         <BaseIcon name="settings" size="sm" />
         <span>{{ t('navigation.more.appearanceLanguage') }}</span>
@@ -201,7 +239,7 @@ onBeforeUnmount(() => {
       <RouterLink
         :to="{ name: 'settings-data-sources' }"
         class="interactive-surface mobile-menu-panel__link"
-        @click="closeMore"
+        @click="dismissForCurrentLink"
       >
         <BaseIcon name="weather" size="sm" />
         <span>{{ t('navigation.more.dataManagement') }}</span>
@@ -209,7 +247,7 @@ onBeforeUnmount(() => {
       <RouterLink
         :to="{ name: 'landing' }"
         class="interactive-surface mobile-menu-panel__link"
-        @click="closeMore"
+        @click="dismissForCurrentLink"
       >
         <BrandMark />
         <span>{{ t('navigation.more.about') }}</span>

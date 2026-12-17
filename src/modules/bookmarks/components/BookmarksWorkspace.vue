@@ -144,10 +144,6 @@ onMounted(() => {
 
     <template v-else>
       <div class="bookmarks-workspace__grid">
-        <aside class="bookmarks-workspace__side" :aria-label="t('bookmarks.composer.panelLabel')">
-          <BookmarkComposer ref="composer" />
-        </aside>
-
         <div class="bookmarks-workspace__main">
           <BookmarkControls
             :active-category="activeCategory"
@@ -212,6 +208,10 @@ onMounted(() => {
             />
           </template>
         </div>
+
+        <aside class="bookmarks-workspace__side" :aria-label="t('bookmarks.composer.panelLabel')">
+          <BookmarkComposer ref="composer" />
+        </aside>
       </div>
     </template>
   </div>
@@ -288,14 +288,9 @@ onMounted(() => {
   min-width: 0;
 }
 
-.bookmarks-workspace__side {
-  order: 2;
-}
-
 .bookmarks-workspace__main {
   display: grid;
   gap: var(--space-5);
-  order: 1;
 }
 
 @media (min-width: 64rem) {
@@ -311,17 +306,12 @@ onMounted(() => {
   }
 
   .bookmarks-workspace__grid {
-    grid-template-columns: minmax(18rem, 0.42fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 0.42fr);
   }
 
   .bookmarks-workspace__side {
-    order: 1;
     position: sticky;
     top: calc(var(--top-nav-height) + var(--space-4));
-  }
-
-  .bookmarks-workspace__main {
-    order: 2;
   }
 }
 

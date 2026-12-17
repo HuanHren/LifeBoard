@@ -5,7 +5,7 @@ import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
-const dist = fileURLToPath(new URL('../dist/', import.meta.url))
+const dist = process.env.QA_DIST || fileURLToPath(new URL('../dist/', import.meta.url))
 const root = resolve(dist)
 const types = new Map([
   ['.html', 'text/html'], ['.js', 'text/javascript'], ['.css', 'text/css'],
@@ -105,6 +105,71 @@ try {
     await panel.waitFor({ state: 'hidden' })
     assert.ok(await menu.evaluate((node) => node === document.activeElement), 'Mobile menu Escape returns focus')
     console.log('PASS mobile menu open, focus trap, Escape and focus restoration')
+
+    await menu.press('Enter')
+    const bookmarksLink = panel.locator('a[href="/bookmarks"]')
+    await bookmarksLink.waitFor()
+    const openedTab = context.waitForEvent('page')
+    await bookmarksLink.click({ modifiers: ['ControlOrMeta'] })
+    await (await openedTab).close()
+    assert.ok(await panel.isVisible(), 'Modified click leaves More open on the original page')
+    await bookmarksLink.press('Enter')
+    await page.waitForURL('**/bookmarks')
+    await page.waitForFunction(() => document.activeElement?.id === 'main-content')
+    await menu.press('Enter')
+    await bookmarksLink.press('Enter')
+    await panel.waitFor({ state: 'hidden' })
+    assert.ok(await menu.evaluate((node) => node === document.activeElement), 'Current-route link dismisses to More trigger')
+    await menu.press('Enter')
+    await panel.waitFor()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await panel.waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => document.activeElement?.id === 'main-content')
+    await page.setViewportSize({ width: 390, height: 844 })
+    console.log('PASS mobile menu modified click, routed focus, and desktop resize')
+
+    await visit('/todos', '#task-title')
+    const taskTitle = page.locator('#task-title')
+    const taskFilter = page.getByRole('button', { name: /^All/ })
+    const above = async (first, second) => {
+      const a = await first.boundingBox()
+      const b = await second.boundingBox()
+      return a && b && a.y < b.y
+    }
+    for (const [path, anchor, composerSelector, addSelector] of [
+      ['/todos', taskFilter, '#task-title', '.todos-workspace__primary-action'],
+      ['/bookmarks', page.locator('input[type="search"]').first(), '#bookmark-title', '.bookmarks-hero__actions button:first-child'],
+    ]) {
+      const composer = page.locator(composerSelector)
+      await visit(path, composerSelector)
+      await page.locator(addSelector).press('Enter')
+      assert.ok(await composer.evaluate((node) => node === document.activeElement), path + ' hero Add targets the composer')
+      assert.ok(await above(anchor, composer), path + ' has list/filter visually before composer')
+      assert.ok(await anchor.evaluate((node, composerId) =>
+        Boolean(node.compareDocumentPosition(document.querySelector(composerId)) & Node.DOCUMENT_POSITION_FOLLOWING),
+      composerSelector), path + ' has list/filter before composer in keyboard order')
+    }
+    await visit('/todos', '#task-title')
+    await taskTitle.fill(todo)
+    await taskTitle.press('Enter')
+    await taskFilter.press('Enter')
+    const row = page.locator('.task-item').filter({ hasText: todo })
+    const remove = row.getByRole('button', { name: 'Delete', exact: true })
+    await remove.press('Enter')
+    const cancel = row.getByRole('button', { name: 'Cancel', exact: true })
+    await cancel.waitFor()
+    assert.ok(await cancel.evaluate((node) => node === document.activeElement), 'Cancel receives focus first')
+    await page.keyboard.press('Enter')
+    assert.ok(await remove.evaluate((node) => node === document.activeElement), 'Canceled task deletion focuses the exact row button')
+    await remove.press('Enter')
+    await row.getByRole('group').getByRole('button', { name: 'Delete', exact: true }).press('Enter')
+    await page.getByRole('button', { name: /^Deleted/ }).press('Enter')
+    const removeForever = row.getByRole('button', { name: 'Delete forever', exact: true })
+    await removeForever.press('Enter')
+    await cancel.waitFor()
+    await page.keyboard.press('Escape')
+    assert.ok(await removeForever.evaluate((node) => node === document.activeElement), 'Escape restores the exact permanent-delete button')
+    console.log('PASS narrow Todos/Bookmarks order and soft/permanent task delete focus restoration')
 
     await context.route('https://geocoding-api.open-meteo.com/v1/search?**', (route) => route.fulfill({
       json: { results: [

@@ -7,11 +7,11 @@ import LandingDemo from './components/LandingDemo.vue'
 import LandingEntry from './components/LandingEntry.vue'
 
 const landingRoot = ref<HTMLElement | null>(null)
-const { isReducedMotion, motionState } = useLandingScrollNarrative(landingRoot)
+const { motionState } = useLandingScrollNarrative(landingRoot)
 </script>
 
 <template>
-  <div ref="landingRoot" class="commercial-landing" :data-motion-state="motionState" :data-reduced-motion="isReducedMotion">
+  <div ref="landingRoot" class="commercial-landing" :data-motion-state="motionState">
     <LandingHero />
     <LandingStory />
     <LandingDemo />

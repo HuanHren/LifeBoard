@@ -255,8 +255,6 @@ onMounted(() => {
 
     <div class="todos-workspace__grid">
       <section class="todos-workspace__main" aria-labelledby="task-list-title">
-        <TaskComposer />
-
         <BaseSurface as="section" class="todos-workspace__tasks" padding="none" variant="plain">
           <SectionHeader
             class="todos-workspace__section-heading"
@@ -281,6 +279,8 @@ onMounted(() => {
             />
           </div>
         </BaseSurface>
+
+        <TaskComposer />
       </section>
 
       <aside class="todos-workspace__side" :aria-label="t('todos.countdowns.title')">
@@ -468,13 +468,6 @@ onMounted(() => {
     padding: 0.85rem;
   }
 
-  .todos-workspace__tasks {
-    order: 1;
-  }
-
-  .todos-workspace__main :deep(.task-composer) {
-    order: 2;
-  }
 }
 
 @media (max-width: 430px) {

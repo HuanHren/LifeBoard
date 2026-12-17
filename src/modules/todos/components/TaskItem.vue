@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import { useI18n } from '@/i18n/useI18n'
 import InlineDeleteConfirmation from '@/modules/todos/components/InlineDeleteConfirmation.vue'
@@ -19,6 +19,8 @@ const todosStore = useTodosStore()
 const isEditing = shallowRef(false)
 const isConfirmingDelete = shallowRef(false)
 const isConfirmingPermanentDelete = shallowRef(false)
+const deleteButton = useTemplateRef<InstanceType<typeof BaseButton>>('deleteButton')
+const permanentDeleteButton = useTemplateRef<InstanceType<typeof BaseButton>>('permanentDeleteButton')
 const isCompleted = computed(() => props.task.completedAt !== null)
 const isDeleted = computed(() => props.task.deletedAt !== undefined && props.task.deletedAt !== null)
 const isPastDue = computed(
@@ -28,6 +30,15 @@ const isPastDue = computed(
     props.task.dueDate !== null &&
     props.task.dueDate < props.today,
 )
+
+async function cancelDelete(permanent: boolean) {
+  if (permanent) isConfirmingPermanentDelete.value = false
+  else isConfirmingDelete.value = false
+
+  await nextTick()
+  const button = (permanent ? permanentDeleteButton.value : deleteButton.value)?.$el
+  if (button instanceof HTMLButtonElement) button.focus()
+}
 
 function deleteTask() {
   todosStore.deleteTask(props.task.id)
@@ -133,7 +144,7 @@ function toggleTask(event: Event) {
           v-if="isConfirmingDelete"
           class="mt-3"
           :item-name="task.title"
-          @cancel="isConfirmingDelete = false"
+          @cancel="cancelDelete(false)"
           @confirm="deleteTask"
         />
         <InlineDeleteConfirmation
@@ -141,7 +152,7 @@ function toggleTask(event: Event) {
           class="mt-3"
           permanent
           :item-name="task.title"
-          @cancel="isConfirmingPermanentDelete = false"
+          @cancel="cancelDelete(true)"
           @confirm="permanentlyDeleteTask"
         />
         <div v-else class="task-item__actions">
@@ -159,6 +170,7 @@ function toggleTask(event: Event) {
             class="task-item__action-button"
             size="sm"
             variant="ghost"
+            ref="deleteButton"
             @click="isConfirmingDelete = true"
           >
             {{ t('todos.tasks.deleteAction') }}
@@ -177,6 +189,7 @@ function toggleTask(event: Event) {
             class="task-item__action-button"
             size="sm"
             variant="ghost"
+            ref="permanentDeleteButton"
             @click="isConfirmingPermanentDelete = true"
           >
             {{ t('todos.tasks.permanentDeleteAction') }}
